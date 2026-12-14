@@ -21,7 +21,7 @@ let options={...defaults};
 try{options={...defaults,...JSON.parse(localStorage.getItem('midnight-shift/settings')||'{}')};}catch{}
 function save(){try{localStorage.setItem('midnight-shift/settings',JSON.stringify(options));}catch{}}
 const paintColors={'#69717a':'Gunmetal','#c9c9c1':'Pearl','#882825':'Carmine','#183e58':'Midnight blue'};
-let mode='roam',page='drive',active=false,busy=false,game,initialization,lastHud=null,modalKind='';
+let mode='roam',page='drive',active=false,busy=false,game,initialization,modalKind='';
 const audio=createAudio();audio.setMuted(options.muted);audio.setVolume(options.volume);
 const keys=new Set(),touches=new Map();
 const trackName=()=>options.trim==='track'?'Akari GT-R':'Akari GT';
@@ -118,10 +118,16 @@ function showResult(r){
 }
 const ctx=$('minimap').getContext('2d'),mapW=384,mapH=258;
 function drawMap(city,drive){
- const p=drive.player,r=drive.race;let scale=.61;
- const midX=mapW*.5,midZ=mapH*.5;
- const X=x=>midX+(x-p.x)*scale,Z=z=>midZ+(z-p.z)*scale;
+ const p=drive.player,r=drive.race,scale=1.35,b=city.bounds;
+ const center=(value,min,max,half)=>Math.max(min+half,Math.min(max-half,value));
+ const cx=center(p.x,b.minX-8,b.maxX+8,mapW/(2*scale));
+ const cz=center(p.z-16,b.minZ-8,b.maxZ+8,mapH/(2*scale));
+ const X=x=>mapW*.5+(x-cx)*scale,Z=z=>mapH*.5+(z-cz)*scale;
  ctx.clearRect(0,0,mapW,mapH);ctx.fillStyle='#151c23';ctx.fillRect(0,0,mapW,mapH);
+ ctx.fillStyle='#232e36';
+ for(const box of city.colliders)if(box.maxX-box.minX>3 && box.maxZ-box.minZ>3){
+   ctx.fillRect(X(box.minX),Z(box.minZ),(box.maxX-box.minX)*scale,(box.maxZ-box.minZ)*scale);
+ }
  const line=(a,b,c,d)=>{ctx.moveTo(X(a),Z(b));ctx.lineTo(X(c),Z(d));};
  for(const [color,width] of [['#54606a',6],['#343e48',3]]){ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();for(const q of city.roads)line(q.x1,q.z1,q.x2,q.z2);ctx.stroke();}
  if(r.phase!=='roam'){
@@ -134,7 +140,7 @@ function drawMap(city,drive){
 }
 const diagnostic=new URLSearchParams(location.search).has('diagnostics');
 function drawHUD(data){
- lastHud=data;const {drive,city}=data,p=drive.player,r=drive.race;
+ const {drive,city}=data,p=drive.player,r=drive.race;
  $('speed').textContent=String(Math.round(Math.abs(p.kmh))).padStart(3,'0');$('gear').textContent=p.gear<0?'R':p.gear||'N';$('rpm').style.transform='scaleX('+Math.min(1,p.rpm/8000)+')';$('grip').textContent=p.slip>.35?'DRIFT':'TRACTION';
  $('count').textContent=r.phase==='countdown'?String(Math.max(1,Math.ceil(r.countdown))):r.phase==='racing'&&r.time<.85?'GO':'';
  $('objective').hidden=r.phase==='roam';if(!$('objective').hidden){$('race-stats').textContent='LAP '+r.lap+'/'+r.laps+'  ·  P'+r.position+'/3';$('race-next').textContent=clock(r.time)+'  /  GATE '+(r.checkpoint+1)+' OF '+r.route.length;}

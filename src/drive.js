@@ -70,8 +70,8 @@ function powertrain(p, u, input, dt, track) {
 
 function suspension(p, ax, ay, dt, track) {
   // Body rotation and heave are damped springs. Road ripples are spatial so parked wheels rest.
-  const pitchTarget = clamp(-ax * 0.0052, -0.068, 0.076)
-  const rollTarget = clamp(-ay * 0.0062, -0.086, 0.086)
+  const pitchTarget = clamp(ax * 0.0052, -0.076, 0.068)
+  const rollTarget = clamp(ay * 0.0062, -0.086, 0.086)
   const spring = track ? 1.22 : 1
   p.pitchVelocity += ((pitchTarget - p.pitch) * 99 * spring - p.pitchVelocity * 14) * dt
   p.rollVelocity += ((rollTarget - p.roll) * 112 * spring - p.rollVelocity * 15) * dt
@@ -140,7 +140,7 @@ function resolveContact(p, nx, nz, depth, vx = 0, vz = 0) {
   p.vx -= nx * closing * 1.15
   p.vz -= nz * closing * 1.15
   p.yawRate *= 0.72
-  p.pitchVelocity += impact * 0.35
+  p.pitchVelocity += impact * 0.35 * (-Math.sin(p.heading) * nx - Math.cos(p.heading) * nz)
 }
 
 function boxContact(p, box, cx, cz, r) {

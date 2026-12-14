@@ -1,5 +1,6 @@
-// Painted in a canvas at startup. All the facade lighting, shop stock and signage are original.
+// Original procedural atlases provide the first frame while the local shop photography decodes.
 import * as THREE from 'three';
+import { addFacadeDetail } from './facade-detail.js';
 
 export function seededRandom(seed) {
   return () => {
@@ -92,7 +93,7 @@ export function facadeMaps() {
     for(let k=0;k<650;k++) fill(c,'rgba(5,11,22,.07)',rng()*256,rng()*512,1,2+rng()*20);
     maps.push(texture(c,true));
   }
-  return maps;
+  return addFacadeDetail(maps);
 }
 
 export const stores=[
@@ -224,6 +225,25 @@ export function signs() {
     }
     fill(c,'#49494a',0,227,w,29);fill(c,'#9a9690',0,228,w,2);
   });
+  // The lower half of the atlas keeps its illustrated interiors for civic buildings and galleries.
+  // Each named business uses the same tile for every camera, reflection and level of detail.
+  const shopTiles = [11,4,7,6,1,0,2,0,4,3,10,15,9,7,2,10,1,0,4,5,2,3,10,2];
+  const shopRect = shop.rect;
+  shop.rect = (store) => shopRect(shopTiles[store] ?? 8);
+  if (typeof Image !== 'undefined') {
+    const photo = new Image();
+    photo.onload = () => {
+      const dest = shop.map.image.getContext('2d');
+      const tileWidth = photo.naturalWidth / 2, tileHeight = photo.naturalHeight / 4;
+      for (let i = 0; i < 8; i++) {
+        // Inset the source crop so dark window frames meet cleanly at the edges.
+        dest.drawImage(photo, (i % 2) * tileWidth + 3, Math.floor(i / 2) * tileHeight + 2,
+          tileWidth - 6, tileHeight - 4, (i % 4) * 512, Math.floor(i / 4) * 256, 512, 256);
+      }
+      shop.map.needsUpdate = true;
+    };
+    photo.src = new URL('../media/storefronts.jpg', import.meta.url).href;
+  }
   function pickInk(rng){
     return ['#797367','#a9785a','#c3ad7e','#727a79','#708786','#9d5a56','#6f687a','#b69c83','#9ea082'][Math.floor(rng()*9)];
   }
@@ -262,7 +282,28 @@ export function signs() {
     c.lineWidth=13;c.lineCap='square';c.strokeStyle='#e1efe9';
     c.beginPath();c.moveTo(432,136);c.lineTo(432,50);c.moveTo(396,86);c.lineTo(432,49);c.lineTo(467,86);c.stroke();
   });
-  return {vertical,horizontal,shop,road,bill};
+  const vending=atlas(192,320,2,1,(c,i,w,h)=>{
+    const bg=i?'#d7d9d6':'#af3834',random=seededRandom(154+i);
+    fill(c,bg,0,0,w,h);fill(c,'#4c5960',10,13,w-20,161);
+    fill(c,gradient(c,['#b9dae0','#eee9ce','#9badaf'],12,16,153,143),13,16,w-26,153);
+    for(let row=0;row<3;row++) {
+      for(let j=0;j<8;j++){
+        const x=18+j*20.1,y=22+row*48,clr=pickInk(random);
+        fill(c,'#717e79',x+2,y+5,10,31);fill(c,clr,x,y+6,11,29);
+        fill(c,'#dae3d7',x+1,y+15,9,11);fill(c,clr,x+2,y+19,7,3);
+        fill(c,'#d6cdc0',x+1,y+2,9,3);fill(c,'#686e6b',x-1,y+39,15,2);
+        fill(c,'#d7ba79',x+1,y+42,10,2);
+      }
+    }
+    fill(c,'#e2e7df',13,177,w-26,8);fill(c,'#556669',12,178,w-24,1);
+    fill(c,'#415057',w-55,196,41,42);fill(c,'#a9b8ad',w-49,201,26,11);
+    fill(c,'#657668',w-46,204,17,5);fill(c,'#d7c29c',w-44,223,6,6);
+    c.fillStyle=i?'#37505d':'#f6dacc';c.textAlign='left';c.font='italic bold 15px sans-serif';c.fillText(i?'AOI':'KŌYŌ',14,214);
+    c.font='bold 8px sans-serif';c.fillText('COLD DRINKS',15,228);
+    fill(c,'#44494b',17,265,w-34,30);fill(c,'#282f34',22,270,w-44,17);
+    fill(c,'#777e7d',22,289,w-44,2);
+  });
+  return {vertical,horizontal,shop,road,bill,vending};
 }
 
 export function glowMap(streak=false) {

@@ -22,7 +22,10 @@ materials = {
     "shadowPaint": ("536575", .58, .34, 0),
     "rubber": ("1a1c22", .01, .88, 0),
     "carbon": ("252933", .38, .41, 0),
-    "glass": ("283d52", .62, .14, 0),
+    "glass": ("465353", .04, .085, 0),
+    "rearGlass": ("465353", .04, .085, 0),
+    "leather": ("37383a", .05, .69, 0),
+    "suede": ("252629", .015, .8, 0),
     "bright": ("bdc9d2", .87, .24, 0),
     "wheelAlloy": ("8f999e", .83, .31, 0),
     "gunmetal": ("353a44", .72, .36, 0),
@@ -182,8 +185,8 @@ def cabin():
         return (tw*u,ty+.029*(1-u*u),z)
     for i in range(len(stations)-1):
         a,b=stations[i:i+2]
-        mat="glass" if i in (1,6,7) else "paint"
-        grid("Laminated glazing" if mat=="glass" else "Roof pressing",mat,[[point(st,u) for u in (-1,-.84,-.53,0,.53,.84,1)] for st in (a,b)],(0,1,0))
+        mat="rearGlass" if i in (6,7) else "glass" if i==1 else "paint"
+        grid("Roof pressing" if mat=="paint" else "Laminated glazing",mat,[[point(st,u) for u in (-1,-.84,-.53,0,.53,.84,1)] for st in (a,b)],(0,1,0))
         for s in (-1,1):
             p=lambda st,ht: (s*lerp(st[1],st[3],ht),lerp(st[2],st[4],ht),st[0])
             side_mat="glass" if i in (1,2,3,4,5,6) else "paint"
@@ -219,13 +222,64 @@ def cabin():
             # Tapered painted mirror shell, front leading edge and reflective rear insert.
             rows=[[(s*x,y,z+dz) for x,y in [(a,.931),(a+.015,.973),(b-.012,.981),(b,.947),(b-.018,.918),(a,.931)]] for dz,a,b in [(-.086,.947,1.013),(-.051,.904,1.064),(.025,.909,1.078),(.046,.932,1.063)]]
             grid("Aerodynamic mirror housing","paint",rows,None)
-            surface_polygon("Mirror silver", "glass", rows[-1][:-1],(0,0,1))
-    # Fine ceramic heater filaments on the sloped rear screen.
-    for z in (.744,.813,.882,.951,1.02,1.09):
-        h=interpolate([(t[0],t[4]) for t in stations],z)
-        w=interpolate([(t[0],t[3]) for t in stations],z)
-        pts=[(u*w,h+.029*(1-u*u)+.002,z+.002) for u in [-.88,-.45,0,.45,.88]]
-        for a,b in zip(pts,pts[1:]): strut("Rear glass heater","gunmetal",a,b,.0019,segments=4)
+            surface_polygon("Mirror silver", "bright", rows[-1][:-1],(0,0,1))
+
+def interior():
+    # Complete the visible cabin down to the beltline. The parcel shelf, bucket seats
+    # and dashboard occlude each other naturally through the smoked safety glass.
+    rows=[]
+    for z in [-.76,-.4,.0,.45,.76,1.04,1.28]:
+        points=[]
+        for u in [-.75,-.51,0,.51,.75]:
+            x,y,_=top(z,u)
+            points.append((x,y+.006,z))
+        rows.append(points)
+    grid("Interior floor and parcel shelf","suede",rows,(0,1,0))
+    for sx in [-.365,.365]:
+        def cushion(name,profiles):
+            rows=[]
+            for y,w,z,depth in profiles:
+                rows.append([(sx+w*cos(j*TAU/16),y,z+depth*sin(j*TAU/16)) for j in range(17)])
+            grid(name,"leather",rows,lambda p:(p[0]-sx,0,p[2]-.29))
+            surface_polygon(name+" top","leather",rows[-1][:-1],(0,1,0))
+        cushion("Contoured sport seat",[(.842,.233,.213,.091),(.935,.219,.256,.086),(1.040,.184,.297,.07),(1.089,.133,.32,.062)])
+        cushion("Seat head restraint",[(1.078,.098,.319,.052),(1.108,.138,.323,.066),(1.173,.130,.335,.06),(1.200,.096,.339,.044)])
+        strut("Rear seat seam","leather",(sx-.21,.962,.945),(sx+.21,.962,.945),.024)
+    # The seated driver's helmet, jacket and gloved hands are visible through all three lites.
+    def helmet(rings,material,begin=0,end=TAU,steps=28):
+        rows=[]
+        for y,w,d,oz in rings:
+            rows.append([(.34+w*cos(lerp(begin,end,j/steps)),y,oz+d*sin(lerp(begin,end,j/steps))) for j in range(steps+1)])
+        grid("Driver helmet" if material=="carbon" else "Driver visor",material,rows,lambda p:(p[0]-.34,p[1]-1.165,p[2]-.072))
+    rings=[(1.057,.065,.071,.07),(1.078,.088,.099,.056),(1.118,.106,.114,.045),
+           (1.166,.113,.118,.048),(1.219,.107,.107,.056),(1.253,.085,.08,.063),(1.274,.048,.042,.066),(1.281,.002,.002,.065)]
+    helmet(rings,"carbon")
+    helmet([(1.137,.110,.121,.046),(1.16,.115,.122,.047),(1.191,.114,.120,.05)],"gunmetal",math.pi*1.09,math.pi*1.91)
+    for s in [-1,1]:
+        arm=(.34+s*.142,1.007,.083)
+        elbow=(.34+s*.168,.878,-.075)
+        wrist=(.34+s*.126,.976,-.265)
+        strut("Driver jacket sleeve","suede",arm,elbow,.053,segments=12)
+        strut("Driver jacket sleeve","suede",elbow,wrist,.039,segments=12)
+        strut("Driver glove","rubber",wrist,(wrist[0],wrist[1],-.307),.033,segments=10)
+    strut("Driver suit shoulders","suede",(.193,.982,.101),(.487,.982,.101),.103,segments=16)
+    rows=[]
+    for x in [-.69,-.48,-.18,.18,.48,.69]:
+        dy=.045*(1-(x/.70)**2)
+        rows.append([(x,.834,-.735),(x,.856+dy,-.645),(x,.884+dy,-.53),(x,.867+dy,-.445),(x,.824,-.42)])
+    grid("Instrument panel","suede",rows,(0,1,0))
+    for s in [-1,1]:
+        box("Sun visor","suede",(s*.318,1.225,-.197),(.42,.018,.081))
+    # Right-hand drive, in the Japanese domestic-market configuration.
+    x,y,z=.334,.954,-.294
+    circle=[(x+.148*cos(i*TAU/22),y+.135*sin(i*TAU/22),z+.05*sin(i*TAU/22)) for i in range(23)]
+    for a,b in zip(circle,circle[1:]): strut("Steering wheel rim","rubber",a,b,.017,segments=7)
+    for i in [0,11,16]:
+        strut("Steering wheel spoke","gunmetal",circle[i],(x,y,z),.012,segments=5)
+    box("Steering boss","rubber",(x,y,z),(.093,.067,.045))
+    for s in [-1,1]:
+        box("Dash air vent","gunmetal",(s*.546,.89,-.501),(.108,.017,.046))
+    box("Centre console","suede",(0,.893,.133),(.19,.08,.39))
 
 def horizontal_blade(name,mat,stations):
     # (x, front, rear, y)
@@ -334,7 +388,7 @@ def distant_wheel():
         surface_polygon("LOD forged spoke","wheelAlloy",[point(.04,-.018,.128),point(.234,.012,.138),point(.232,.039,.138),point(.04,.026,.128)],(1,0,0),g)
     axle_surface("LOD centre cap","bright",[(.135,.001),(.135,.051)],"x",group=g,count=12)
 
-body(); cabin(); rear(); front(); wheel(); distant_wheel()
+body(); cabin(); interior(); rear(); front(); wheel(); distant_wheel()
 
 def track_kit():
     # The GT-R exchanges the body-coloured lip spoiler for a raised carbon airfoil.
@@ -359,7 +413,7 @@ def track_kit():
 
 track_kit()
 
-details = {"Door shut line","Door handle highlight","Hood shut line","Glass weatherstrip","Rear glass heater","Plate stamped numeral","Plate registration detail","Diffuser strake","Akari crest inlay","Internal lamp optic","Intercooler horizontal fins","Vented hood louvre","Drilled brake rotor","Hex lug","Sidewall moulding","GT-R endplate edge","GT-R splitter tether"}
+details = {"Door shut line","Door handle highlight","Hood shut line","Glass weatherstrip","Plate stamped numeral","Plate registration detail","Diffuser strake","Akari crest inlay","Internal lamp optic","Intercooler horizontal fins","Vented hood louvre","Drilled brake rotor","Hex lug","Sidewall moulding","GT-R endplate edge","GT-R splitter tether"}
 
 def build_packed():
     bins=defaultdict(lambda:[[],[],{}])
@@ -422,8 +476,52 @@ def make_blend():
         bs.inputs["Base Color"].default_value=color
         bs.inputs["Metallic"].default_value=metal
         bs.inputs["Roughness"].default_value=rough
+        if name=="paint":
+            bs.inputs["Coat Weight"].default_value=1
+            bs.inputs["Coat Roughness"].default_value=.09
+            bs.inputs["Metallic"].default_value=.73
+        if name in ("glass","rearGlass"):
+            bs.inputs["Transmission Weight"].default_value=.68
+            bs.inputs["IOR"].default_value=1.50
+            bs.inputs["Alpha"].default_value=.65
+            m.diffuse_color=(*srgb(rgb),.65)
         bs.inputs["Emission Color"].default_value=color
         bs.inputs["Emission Strength"].default_value=emission
+        if name in ("paint","glass","rearGlass"):
+            # Local metric-space beads alter only the clear layer. Their height is
+            # less than a millimetre, so the underlying silhouette stays smooth.
+            nodes,links=m.node_tree.nodes,m.node_tree.links
+            tex=nodes.new("ShaderNodeTexCoord")
+            voronoi=nodes.new("ShaderNodeTexVoronoi")
+            voronoi.inputs["Scale"].default_value=105.
+            links.new(tex.outputs["Object"],voronoi.inputs["Vector"])
+            ramp=nodes.new("ShaderNodeValToRGB")
+            ramp.color_ramp.elements[0].color=(1,1,1,1)
+            ramp.color_ramp.elements[1].position=.26
+            ramp.color_ramp.elements[1].color=(0,0,0,1)
+            links.new(voronoi.outputs["Distance"],ramp.inputs["Fac"])
+            bump=nodes.new("ShaderNodeBump")
+            bump.inputs["Strength"].default_value=.12
+            bump.inputs["Distance"].default_value=.00064
+            links.new(ramp.outputs["Color"],bump.inputs["Height"])
+            links.new(bump.outputs["Normal"],bs.inputs["Coat Normal"] if name=="paint" else bs.inputs["Normal"])
+            if name=="rearGlass":
+                # UV-free printed copper traces follow the backlight's longitudinal axis.
+                xyz=nodes.new("ShaderNodeSeparateXYZ")
+                links.new(tex.outputs["Generated"],xyz.inputs["Vector"])
+                mult=nodes.new("ShaderNodeMath"); mult.operation="MULTIPLY"
+                mult.inputs[1].default_value=TAU*11.2
+                links.new(xyz.outputs["Y"],mult.inputs[0])
+                wave=nodes.new("ShaderNodeMath"); wave.operation="COSINE"
+                links.new(mult.outputs[0],wave.inputs[0])
+                threshold=nodes.new("ShaderNodeMath"); threshold.operation="GREATER_THAN"
+                threshold.inputs[1].default_value=.995
+                links.new(wave.outputs[0],threshold.inputs[0])
+                tint=nodes.new("ShaderNodeMixRGB")
+                tint.inputs[1].default_value=color
+                tint.inputs[2].default_value=(*srgb("786653"),1)
+                links.new(threshold.outputs[0],tint.inputs[0])
+                links.new(tint.outputs[0],bs.inputs["Base Color"])
         mats[name]=m
     collections={}
     for name in ["chassis","streetKit","trackKit","wheels"]:

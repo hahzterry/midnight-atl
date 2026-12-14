@@ -1,0 +1,77 @@
+// Optional end-to-end and frame pacing check. Serve the repository before running.
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+
+const require=createRequire(import.meta.url);
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const base=process.argv[2] || 'http://127.0.0.1:4173/';
+const browser=await chromium.launch({
+  headless:true,
+  ...(process.env.CHROME_PATH ? {executablePath:process.env.CHROME_PATH} : {}),
+});
+
+try {
+  const page=await browser.newPage({viewport:{width:1280,height:800},deviceScaleFactor:1});
+  const errors=[];
+  page.on('pageerror',err=>errors.push(err.message));
+  page.on('response',res=>{if(res.status()>=400)errors.push(res.status()+' '+res.url());});
+  page.setDefaultTimeout(60000);
+  const tested=new URL(base);
+  tested.searchParams.set('diagnostics','1');
+  await page.goto(tested.href);
+
+  await page.getByRole('button',{name:'Garage',exact:true}).click();
+  await page.getByRole('button',{name:'Akari GT',exact:true}).click();
+  await page.getByRole('button',{name:'Carmine',exact:true}).click();
+  await page.locator('#world canvas').waitFor({state:'attached'});
+  assert.equal(await page.getByRole('button',{name:'Carmine',exact:true}).getAttribute('aria-pressed'),'true');
+
+  await page.getByRole('button',{name:'Back to drive'}).click();
+  await page.getByRole('button',{name:'Start engine'}).click();
+  await page.locator('#diagnostic').waitFor({state:'visible'});
+  await page.keyboard.down('w');
+  await page.waitForFunction(()=>Number(document.getElementById('speed').textContent)>=35);
+  await page.keyboard.up('w');
+  await page.keyboard.press('c');
+  await page.keyboard.press('r');
+  await page.waitForFunction(()=>Number(document.getElementById('speed').textContent)<2);
+
+  await page.keyboard.press('Escape');
+  await page.getByRole('button',{name:'Start circuit race'}).click();
+  await page.locator('#race-next').filter({hasText:/0:01\./}).waitFor();
+  await page.keyboard.down('w');
+  const measure=page.evaluate(async()=>{
+    const intervals=[];
+    let last;
+    await new Promise(resolve=>{
+      function sample(now){
+        if(last!==undefined)intervals.push(now-last);
+        last=now;
+        if(intervals.length===360)resolve();
+        else requestAnimationFrame(sample);
+      }
+      requestAnimationFrame(sample);
+    });
+    const sorted=intervals.slice().sort((a,b)=>a-b);
+    return {
+      backend:document.getElementById('diagnostic').textContent,
+      frames:intervals.length,
+      fps:1000*intervals.length/intervals.reduce((a,b)=>a+b,0),
+      p95Ms:sorted[Math.floor(sorted.length*.95)],
+    };
+  });
+  await page.waitForTimeout(1700);
+  await page.keyboard.up('w');
+  const benchmark=await measure;
+  console.log('1280 × 800 race benchmark',benchmark);
+  if(process.env.GAME_SCREENSHOT) {
+    await page.locator('#diagnostic').evaluate(el=>el.hidden=true);
+    await page.screenshot({path:process.env.GAME_SCREENSHOT});
+  }
+  await page.keyboard.press('Escape');
+  await page.getByRole('button',{name:'Main menu'}).click();
+  assert.equal(await page.getByRole('button',{name:'Start engine'}).isVisible(),true);
+  assert.deepEqual(errors,[]);
+} finally {
+  await browser.close();
+}

@@ -30,14 +30,14 @@ function geometryFor(variant, low) {
     const mount = part === 'wheelLow' || part === 'wheel' ? 'wheel' : part === 'caliper' ? 'caliper' : 'body';
     let shader = 'trim';
     if (finish === 'paint') shader = 'paint';
-    else if (finish === 'glass') shader = 'glass';
+    else if (finish === 'glass' || finish === 'rearGlass') shader = low ? 'glass' : finish;
     else if (finish === 'rubber') shader = 'rubber';
     else if (finish === 'stop') shader = 'stop';
     else if (finishes[finish][3] > .5) shader = 'lamp';
     else if (low && mount === 'wheel') shader = 'trim';
     else if (finishes[finish][1] > .68) shader = 'metal';
     const id = mount + '/' + shader;
-    if (!groups.has(id)) groups.set(id, {mount, shader, p: [], n: [], c: [], ids: []});
+    if (!groups.has(id)) groups.set(id, {mount, shader, p: [], n: [], c: [], uv: [], traces: [], ids: []});
     const data = groups.get(id);
     const base = data.p.length / 3;
     const tint = finishColor(finish);
@@ -47,7 +47,16 @@ function geometryFor(variant, low) {
       const y = buffer.getInt16(cursor + 2, true) / 8192;
       const z = buffer.getInt16(cursor + 4, true) / 8192;
       data.p.push(x,y,z);
-      data.n.push(buffer.getInt8(cursor + 6) / 127, buffer.getInt8(cursor + 7) / 127, buffer.getInt8(cursor + 8) / 127);
+      const nx = buffer.getInt8(cursor + 6) / 127, ny = buffer.getInt8(cursor + 7) / 127, nz = buffer.getInt8(cursor + 8) / 127;
+      data.n.push(nx,ny,nz);
+      if (!low && (shader === 'paint' || shader === 'glass' || shader === 'rearGlass')) {
+        // A seamless planar projection per major surface keeps beads round at this scale.
+        const ax=Math.abs(nx), ay=Math.abs(ny), az=Math.abs(nz);
+        if (ay > ax && ay > az) data.uv.push(x/.50,z/.50);
+        else if (ax > az) data.uv.push(z/.50,y/.50);
+        else data.uv.push(x/.50,y/.50);
+        if (shader === 'rearGlass') data.traces.push((x+0.725)/1.45,(z-.68)/.65);
+      }
       if (shader === 'paint') {
         const v = .84 + THREE.MathUtils.clamp((y - .18) * .25, 0, .16);
         data.c.push(v,v,v);
@@ -55,11 +64,13 @@ function geometryFor(variant, low) {
     }
     for (let j = 0; j < indexCount; j++) data.ids.push(base + buffer.getUint16(cursor + 2*j, true));
   }
-  const parts = Array.from(groups.values(), ({mount,shader,p,n,c,ids}) => {
+  const parts = Array.from(groups.values(), ({mount,shader,p,n,c,uv,traces,ids}) => {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
     geo.setAttribute('normal',new THREE.Float32BufferAttribute(n,3));
     geo.setAttribute('color',new THREE.Float32BufferAttribute(c,3));
+    if (uv.length) geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+    if (traces.length) geo.setAttribute('uv1',new THREE.Float32BufferAttribute(traces,2));
     geo.setIndex(ids);
     geo.computeBoundingSphere();
     return {mount,shader,geo};
@@ -68,18 +79,76 @@ function geometryFor(variant, low) {
   return parts;
 }
 
-function makeMaterials(color) {
+let wetNormals, heaterMap;
+function finishTextures() {
+  if (wetNormals) return;
+  // Bake the surface normal of shallow spherical caps, including a few elongated beads.
+  // Mipmaps integrate the subpixel droplets as the chase camera moves away.
+  const width=256, heights=new Float32Array(width*width);
+  let seed=89127;
+  const rand=()=>{seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296;};
+  for (let d=0; d<680; d++) {
+    const x=rand()*width, y=rand()*width, radius=.53+rand()**2.5*2.65, elong=1+rand()**3*.68;
+    const reach=Math.ceil(radius*elong);
+    for (let j=-reach;j<=reach;j++) for (let i=-reach;i<=reach;i++) {
+      const dx=(Math.floor(x)+i+.5-x)/radius, dy=(Math.floor(y)+j+.5-y)/(radius*elong);
+      const k=dx*dx+dy*dy;
+      if (k>=1) continue;
+      const pixel=((Math.floor(y)+j+width)%width)*width+(Math.floor(x)+i+width)%width;
+      heights[pixel]=Math.max(heights[pixel],Math.sqrt(1-k)*radius*.65);
+    }
+  }
+  const pixels=new Uint8Array(width*width*4);
+  for (let y=0;y<width;y++) for(let x=0;x<width;x++) {
+    const n=(y*width+x)*4;
+    const dx=heights[y*width+(x+1)%width]-heights[y*width+(x+width-1)%width];
+    const dy=heights[((y+1)%width)*width+x]-heights[((y+width-1)%width)*width+x];
+    const inv=1/Math.hypot(dx,dy,1);
+    pixels[n]=Math.round((1-dx*inv)*127.5);pixels[n+1]=Math.round((1-dy*inv)*127.5);
+    pixels[n+2]=Math.round((1+inv)*127.5);pixels[n+3]=255;
+  }
+  wetNormals=new THREE.DataTexture(pixels,width,width);
+  wetNormals.wrapS=wetNormals.wrapT=THREE.RepeatWrapping;
+  wetNormals.generateMipmaps=true;wetNormals.magFilter=THREE.LinearFilter;
+  wetNormals.minFilter=THREE.LinearMipmapLinearFilter;wetNormals.needsUpdate=true;
+  // Copper lines and the ceramic frit are painted on the same UV sheet as the
+  // glass. They never cross the surface or flicker at the fine chase-view scale.
+  const w=512,h=256,mask=new Uint8Array(w*h*4);
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++) {
+    const u=x/(w-1),v=y/(h-1),i=(y*w+x)*4;
+    const trace=(v+.006*(1-(u-.5)**2*4))*11.2;
+    const bus=(u>.079&&u<.084)||(u>.916&&u<.921);
+    const wire=u>.08&&u<.92&&v>.075&&v<.93&&(Math.abs(trace-Math.round(trace))<.020||bus);
+    const edge=Math.min(v,1-v);
+    let rgb=[255,255,255],alpha=174;
+    if (wire) {rgb=[202,151,105];alpha=241;}
+    else if (edge<.035) {rgb=[48,51,49];alpha=255;}
+    mask[i]=rgb[0];mask[i+1]=rgb[1];mask[i+2]=rgb[2];mask[i+3]=alpha;
+  }
+  heaterMap=new THREE.DataTexture(mask,w,h);heaterMap.channel=1;
+  heaterMap.generateMipmaps=true;heaterMap.minFilter=THREE.LinearMipmapLinearFilter;
+  heaterMap.magFilter=THREE.LinearFilter;heaterMap.colorSpace=THREE.SRGBColorSpace;heaterMap.needsUpdate=true;
+}
+
+function makeMaterials(color,low) {
+  if (!low) finishTextures();
   const finish = (properties) => new THREE.MeshStandardMaterial({
     vertexColors: true, side: THREE.DoubleSide, ...properties,
   });
+  const clearGlass = new THREE.MeshPhysicalMaterial({vertexColors:true, side:THREE.FrontSide, transparent:true,
+    depthWrite:false, opacity:.53, metalness:.08, roughness:.065, ior:1.52, clearcoat:1,
+    clearcoatRoughness:.055, envMapIntensity:1.6, normalMap:low?null:wetNormals});
+  const rearGlass=clearGlass.clone();
+  if (!low) {rearGlass.map=heaterMap;rearGlass.opacity=.71;}
   return {
     paint: new THREE.MeshPhysicalMaterial({ color, vertexColors: true, side: THREE.DoubleSide,
-      metalness: .60, roughness: .266, clearcoat: 1, clearcoatRoughness: .16, envMapIntensity: 1.23 }),
+      metalness:.73, roughness:.218, clearcoat:1, clearcoatRoughness:.095, envMapIntensity:1.35,
+      clearcoatNormalMap:low?null:wetNormals }),
+    rearGlass,
     trim: finish({ roughness: .43, metalness: .29 }),
     rubber: finish({ roughness: .88, metalness: .015 }),
     metal: finish({ roughness: .27, metalness: .77, envMapIntensity: 1.2 }),
-    glass: new THREE.MeshPhysicalMaterial({vertexColors: true, side: THREE.DoubleSide, metalness: .39,
-      roughness: .125, clearcoat: 1, clearcoatRoughness: .09, envMapIntensity: 1.32}),
+    glass:clearGlass,
     stop: new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1.72,1.72,1.72), side: THREE.DoubleSide, toneMapped: false }),
     lamp: new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1.5,1.5,1.5), side: THREE.DoubleSide, toneMapped: false }),
   };
@@ -126,7 +195,7 @@ export function createCar(options = {}) {
   group.name = variant === 'track' ? 'Akari GT-R' : 'Akari GT';
   const body = new THREE.Group();
   group.add(body);
-  const mats = makeMaterials(options.color ?? (variant === 'track' ? 0x566579 : 0x8c9aaa));
+  const mats = makeMaterials(options.color ?? (variant === 'track' ? 0x566579 : 0x8c9aaa),low);
   const wheels = [];
   const calipers = [];
   for (const {mount,shader,geo} of geometryFor(variant,low)) {
@@ -186,11 +255,21 @@ export function createCar(options = {}) {
       lastBrake=braking;
     }
   }
+  function setWetness(value) {
+    if (low) return;
+    const wet=THREE.MathUtils.clamp(Number(value)||0,0,1);
+    mats.paint.roughness=.225-.082*wet;
+    mats.paint.clearcoatRoughness=.105-.058*wet;
+    mats.paint.clearcoatNormalScale.setScalar(wet*.34);
+    mats.glass.normalScale.setScalar(wet*.25);
+    mats.rearGlass.normalScale.setScalar(wet*.25);
+  }
   function dispose() {
     for (const mat of [...Object.values(mats),...effects]) mat.dispose();
     for (const mesh of [...wheels,...calipers]) mesh.dispose();
     group.removeFromParent();
   }
+  setWetness(.42);
   update();
-  return {group,update,dispose};
+  return {group,update,setWetness,dispose};
 }

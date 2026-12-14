@@ -118,3 +118,55 @@ export function carLighting(scene) {
   const head=new T.SpotLight(0xdceaff,105,45,.49,.6,1.4);head.position.set(0,.7,-1.8);head.target.position.set(0,0,-20);rig.add(head,head.target);
   return p=>{rig.position.set(p.x,0,p.z);rig.rotation.y=p.heading;a.material.opacity=b.material.opacity=.32+.48*p.brake;};
 }
+
+// Ring buffers bound the cost of tyre spray and keep recent rubber on the road.
+export function createTyreEffects(scene) {
+  const capacity=96,tracks=320,particles=[],positions=new Float32Array(tracks*18);
+  const geo=new T.BufferGeometry();
+  const pos=new T.BufferAttribute(positions,3);pos.setUsage(T.DynamicDrawUsage);geo.setAttribute('position',pos);
+  const rubber=new T.Mesh(geo,new T.MeshBasicMaterial({color:0x06080c,side:T.DoubleSide,transparent:true,opacity:.43,depthWrite:false}));
+  rubber.frustumCulled=false;rubber.renderOrder=4;scene.add(rubber);
+  const mist=new T.InstancedMesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({
+    map:lightTexture(),color:0xa8b3bd,transparent:true,opacity:.13,depthWrite:false,
+  }),capacity);
+  mist.instanceMatrix.setUsage(T.DynamicDrawUsage);mist.frustumCulled=false;mist.renderOrder=6;scene.add(mist);
+  const matrix=new T.Object3D();let previous=null,cursor=0,points=0,delay=0;
+  const wheel=(p,side)=>[p.x+Math.sin(p.heading)*1.32+Math.cos(p.heading)*side*.84,
+    p.z+Math.cos(p.heading)*1.32-Math.sin(p.heading)*side*.84];
+  return (dt,p,wet,camera)=>{
+    const spacing=previous?Math.hypot(p.x-previous.x,p.z-previous.z):0;
+    const drifting=p.slip>.34&&Math.abs(p.speed)>4;
+    if(previous&&spacing<4&&drifting&&previous.drifting){
+      if(spacing>.25){
+        for(const side of [-1,1]){
+          const a=wheel(previous,side),b=wheel(p,side),length=Math.max(.001,Math.hypot(b[0]-a[0],b[1]-a[1]));
+          const nx=(b[1]-a[1])*.11/length,nz=(a[0]-b[0])*.11/length;
+          const v=[[a[0]-nx,a[1]-nz],[a[0]+nx,a[1]+nz],[b[0]+nx,b[1]+nz],[a[0]-nx,a[1]-nz],[b[0]+nx,b[1]+nz],[b[0]-nx,b[1]-nz]];
+          for(let j=0;j<6;j++){const i=18*cursor+j*3;positions[i]=v[j][0];positions[i+1]=.043;positions[i+2]=v[j][1];}
+          cursor=(cursor+1)%tracks;points=Math.min(tracks,points+1);
+        }
+        pos.needsUpdate=true;previous=null;
+      }
+    }else{previous=null;}
+    if(!previous)previous={x:p.x,z:p.z,heading:p.heading,drifting};
+    geo.setDrawRange(0,points*6);rubber.visible=points>0;
+    const strength=Math.min(1,Math.abs(p.speed)/18)*(wet*.7+p.slip*.65);
+    delay-=dt;
+    if(strength>.16&&delay<=0){
+      for(const side of [-1,1]){
+        const [x,z]=wheel(p,side);
+        particles.push({x,z,y:.12,age:0,life:.25+Math.random()*.38,size:(.15+Math.random()*.29)*strength,
+          dx:Math.sin(p.heading)*2.5+Math.cos(p.heading)*side,dz:Math.cos(p.heading)*2.5-Math.sin(p.heading)*side});
+      }
+      delay=.035;
+    }
+    let live=0;
+    for(const q of particles){
+      q.age+=dt;if(q.age>=q.life||live>=capacity)continue;
+      particles[live]=q;q.x+=dt*q.dx;q.z+=dt*q.dz;q.y+=dt*(.45+strength*.55);
+      const k=q.age/q.life;matrix.position.set(q.x,q.y,q.z);matrix.quaternion.copy(camera.quaternion);
+      matrix.scale.setScalar(q.size*(.6+2.8*k)*(1-k));matrix.updateMatrix();mist.setMatrixAt(live++,matrix.matrix);
+    }
+    particles.length=live;mist.count=live;mist.visible=live>0;if(live)mist.instanceMatrix.needsUpdate=true;
+  };
+}

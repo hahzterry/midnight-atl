@@ -30,7 +30,7 @@ class Batch {
     g.setAttribute('uv',new THREE.Float32BufferAttribute(this.uvs,2));
     g.setAttribute('color',new THREE.Float32BufferAttribute(this.colors,3));
     g.setIndex(this.indices);
-    if(!this.mat.isMeshBasicMaterial) g.computeVertexNormals();
+    g.computeVertexNormals();
     g.computeBoundingSphere();
     const mesh=new THREE.Mesh(g,this.mat);
     group.add(mesh);
@@ -123,7 +123,17 @@ export function createCity(scene) {
     const variant=Math.floor(rng()*facades.length);
     const facade=facades[variant], tint=pick([0xffffff,0xd6dfef,0xd1cde0,0xe0dcda,0xbfcbdc]);
     const u=between(0,.8),v=between(0,.7);
-    const wall=(bx,bz,dx,dz,width,shade)=>face(facade,bx,bz,dx,dz,width,.24,h,[u,v,u+width/15.5,v+h/35],tint,shade);
+    const wall=(bx,bz,dx,dz,width,shade)=>{
+      face(facade,bx,bz,dx,dz,width,.24,h,[u,v,u+width/15.5,v+h/35],tint,shade);
+      // Differentiate the blue overhead fill and the mixed light spilling from the street.
+      const at=facade.colors.length-12,warm=Math.sin(x*.09+z*.07);
+      for(let k=0;k<4;k++){
+        const p=at+k*3;
+        facade.colors[p]*=k<2?.9+warm*.19:.75;
+        facade.colors[p+1]*=k<2?.87:.81;
+        facade.colors[p+2]*=k<2?.91-warm*.13:.91;
+      }
+    };
     wall(x,z+d/2,0,1,w,.85);wall(x,z-d/2,0,-1,w,.76);
     wall(x+w/2,z,1,0,d,.81);wall(x-w/2,z,-1,0,d,1);
     ground(solid,x,z,w,d,h+.24,undefined,0x52565f);
@@ -144,7 +154,11 @@ export function createCity(scene) {
     }
     if(x+w/2>bounds.minX-12 && x-w/2<bounds.maxX+12 && z+d/2>bounds.minZ-12 && z-d/2<bounds.maxZ+12)
       colliders.push({minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2});
-    const store=Math.floor(rng()*stores.length), store2=(store+5)%stores.length;
+    const store=Math.floor(rng()*stores.length);
+    const id=Math.floor(Math.abs(Math.sin(x*.791+z*.13))*17091);
+    let store2=(store+5+id%19)%stores.length;
+    if(downtown&&x>0&&z>-30&&z<30)store2=z>17?0:z>1?13:5;
+    if(downtown&&x<0&&z>-35&&z<16)store2=z<-2?14:6;
     const shopWidth=front*.91,off=.055;
     face(panels.shop,fx+nx*off,fz+nz*off,nx,nz,shopWidth,.40,2.75,atlases.shop.rect(store));
     face(panels.horizontal,fx+nx*.085,fz+nz*.085,nx,nz,shopWidth*.93,3.19,1.02,atlases.horizontal.rect(store));
@@ -154,6 +168,28 @@ export function createCity(scene) {
       const px=fx+nz*side*shopWidth*.49,pz=fz-nx*side*shopWidth*.49;
       box(solid,px+nx*.07,.32,pz+nz*.07,nx?.23:.34,3.86,nx?.34:.23,concrete);
     }
+    if(id%4<2) {
+      // Fabric shop awnings project over the footpath. Shutters and rails cast deeper bands.
+      const aw=front*(id%2?.74:.48),ext=id%2?1.02:1.31;
+      const wx=fx+nx*(ext*.5),wz=fz+nz*(ext*.5),ay=2.78;
+      const fold=pick([0x7e3737,0x35565a,0xa3957b,0x5e424b]);
+      box(solid,wx,ay,wz,nx?ext:aw,.12,nx?aw:ext,fold);
+      face(solid,fx+nx*(ext+.01),fz+nz*(ext+.01),nx,nz,aw,ay-.16,.20,undefined,fold,.83);
+      for(let k=-1;k<=1;k++){
+        const dx=nz*k*aw*.35,dz=-nx*k*aw*.35;
+        beam(solid,fx+dx+nx*.1,ay-.4,fz+dz+nz*.1,fx+dx+nx*ext,ay,fz+dz+nz*ext,.026,0x707477);
+      }
+    }
+    if(id%5===2 || (id%5===3&&h<25)) {
+      const bw=front*((id%3)*.13+.51),ox=nz*(id%2?-.14:.13)*front,oz=-nx*(id%2?-.14:.13)*front;
+      for(let floor=6.65;floor<h-1;floor+=3.7){
+        const bx=fx+ox+nx*.48,bz=fz+oz+nz*.48;
+        box(solid,bx,floor,bz,nx?.98:bw,.20,nx?bw:.98,0x525362);
+        face(solid,bx+nx*.50,bz+nz*.50,nx,nz,bw,floor+.2,.56,undefined,0x3e4858);
+        face(solid,bx+nx*.51,bz+nz*.51,nx,nz,bw,floor+.86,.065,undefined,0x85888a);
+        for(let k=-1;k<=1;k++)box(solid,bx+nz*k*bw*.4+nx*.48,floor+.65,bz-nx*k*bw*.4+nz*.48,.046,.24,.046,0x69727b);
+      }
+    }
     if(rng()<(downtown?.88:.42)) {
       const side=rng()>.5?1:-1,ox=nz*side*front*.34,oz=-nx*side*front*.34;
       const signW=between(1.25,2.25), sh=between(4.4,downtown?10.5:7.5);
@@ -162,6 +198,8 @@ export function createCity(scene) {
       for(const s of [-1,1]) face(panels.vertical,sx+nz*s*.153,sz+nx*s*.153,nz*s,nx*s,signW,y,sh,atlases.vertical.rect(store2));
       box(solid,fx+ox+nx*.26,y+sh*.8,fz+oz+nz*.26,nx?.55:.1,.1,nx?.1:.55,darkMetal);
       const color=stores[store2][2];
+      const neon=new THREE.Color(color).lerp(new THREE.Color(stores[store2][3]),.21).multiplyScalar(1.6);
+      face(glows,sx+nz*.24,sz+nx*.24,nz,nx,signW*6.6,y-sh*.44,sh*1.9,undefined,neon);
       face(glows,sx+nz*.19,sz+nx*.19,nz,nx,signW*3.7,y-sh*.25,sh*1.5,undefined,color);
       reflection(sx,sz,nx,nz,roadX,roadZ,front,color);
     }
@@ -173,8 +211,7 @@ export function createCity(scene) {
     if(rng()>.45) {
       const px=fx+nx*.7+nz*front*.34, pz=fz+nz*.7-nx*front*.34;
       box(solid,px,.28,pz,nx?.76:1.01,1.93,nx?1.01:.76,pick([0x97413c,0xbac5cb,0x4f6479]));
-      face(panels.shop,px+nx*.386,pz+nz*.386,nx,nz,.82,.78,1.12,atlases.shop.rect(3));
-      face(bright,px+nx*.39,pz+nz*.39,nx,nz,.21,.57,.08,undefined,0xa2c5d0);
+      face(panels.vending,px+nx*.386,pz+nz*.386,nx,nz,.99,.31,1.86,atlases.vending.rect(id%2));
     }
     if(rng()<(downtown?.61:.25) && fx>-151 && fx<151 && fz>-247 && fz<127) {
       walkers.push({x:fx+nx*between(.85,1.7),z:fz+nz*between(.85,1.7),dx:nz,dz:-nx,range:front*.41});
@@ -227,6 +264,7 @@ export function createCity(scene) {
   const trimRandom=seededRandom(764);
   function streetTree(x,z) {
     // Clipped street trees with individually clustered sprays of leathery leaves.
+    colliders.push({minX:x-.72,maxX:x+.72,minZ:z-.58,maxZ:z+.58});
     box(solid,x,.19,z,1.6,.38,1.35,0x656b71);
     ground(solid,x,z,1.42,1.18,.58,undefined,0x443c35);
     beam(solid,x,.57,z,x+.08,2.75,z-.06,.115,0x5a554e);
@@ -272,6 +310,7 @@ export function createCity(scene) {
   }
   function lamp(x,z,nx,nz,high=6.6) {
     const reach=2.0, lx=x+nx*reach,lz=z+nz*reach;
+    colliders.push({minX:x-.10,maxX:x+.10,minZ:z-.10,maxZ:z+.10});
     box(solid,x,.19,z,.17,high,.17,0x5d697b);
     box(solid,x,.19,z,.29,.58,.29,metal);
     beam(solid,x,high-.24,z,lx,high+.42,lz,.065,0x718093);
@@ -332,6 +371,32 @@ export function createCity(scene) {
     box(solid,sx,6.85,z,6.35,2.4,.26,0x566671);
     face(panels.road,sx,z+.141,0,1,6.18,6.96,2.19,atlases.road.rect(idx));
     face(panels.road,sx,z-.141,0,-1,6.18,6.96,2.19,atlases.road.rect(idx+1));
+  }
+  // Steel through-girders span the cross street. The piers stand beyond the kerbs.
+  const railZ=-24,railY=8.25;
+  box(solid,0,railY,railZ,385,.48,5.15,0x383f48);
+  for(const side of [-1,1]) {
+    const rz=railZ+side*2.47;
+    box(solid,0,railY+.19,rz,385,.69,.16,0x465956);
+    box(solid,0,railY+.10,rz+side*.12,385,.16,.22,0x546663);
+    box(solid,0,railY+.84,rz+side*.10,385,.13,.21,0x6a7972);
+    for(let x=-187.5;x<=188;x+=4.5)box(solid,x,railY+.23,rz+side*.12,.075,.59,.09,0x77817a);
+    box(solid,0,railY+.48,railZ+side*.73,385,.09,.09,0x73777a);
+  }
+  for(let x=-179;x<182;x+=18) {
+    if(xs.some(street=>Math.abs(x-street)<half(street)+1))continue;
+    for(const side of [-1,1]){
+      const rz=railZ+side*8.87;
+      if(x>bounds.minX&&x<bounds.maxX)colliders.push({minX:x-.5,maxX:x+.5,minZ:rz-.55,maxZ:rz+.55});
+      box(solid,x,.21,rz,.75,railY-.22,.84,0x656c70);
+      box(solid,x,.21,rz,1.0,.7,1.1,0x7c7f7d);
+      beam(solid,x,railY-2.15,rz,x,railY-.09,railZ+side*3.2,.19,0x596866);
+    }
+    box(solid,x,railY-.44,railZ,.66,.47,18.6,0x4d605c);
+    if(Math.abs(x)<92) {
+      for(const k of [-2.85,2.85]){box(bright,x,railY-.48,railZ+k,.34,.065,.71,0xffc988,false);
+        face(glows,x,railZ+k+.4,0,1,4.1,railY-2.48,4.1,undefined,0xf2b275);}
+    }
   }
   // North end landmark, a tapered steel radio mast with two public observation decks.
   const tx=1,tz=-299, stages=[[0,13],[19,8.2],[42,4.4],[66,3.35],[85,2.3],[104,.75]];

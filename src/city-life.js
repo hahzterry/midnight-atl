@@ -111,6 +111,29 @@ function pedParts() {
   return [coat.finish(),skin.finish(),legs.finish(),canopy.finish()];
 }
 
+function commuterTrain() {
+  const train=new Parts();
+  train.loft([[-5.64,1.03,.20,1.02,2.61],[-5.35,1.13,.14,1.11,2.80],[5.35,1.13,.14,1.11,2.80],[5.64,1.03,.20,1.02,2.61]],0x79868b);
+  for(const side of [-1,1]) {
+    train.box(side*1.135,.88,0,.033,.25,11.0,0x547c77);
+    train.box(side*1.15,.72,0,.024,.055,10.93,0xcbb28d);
+    for(let k=-4;k<=4;k++){
+      const z=k*1.15;
+      train.box(side*1.143,1.81,z,.038,1.0,.99,0x37434d);
+      train.box(side*1.167,1.82,z,.022,.85,.86,k%3===0?0xd5ba94:0xbcc1b5);
+      train.box(side*1.181,1.45,z,.016,.18,.81,0x6c756d);
+      train.box(side*1.184,1.81,z,.013,.82,.043,0x67716f);
+    }
+    for(const z of [-2.87,2.87]) train.box(side*1.162,1.39,z,.022,2.05,.041,0x4a5860);
+    for(const z of [-4.1,4.1])train.cylinder(side*.9,.19,z,.28,.28,.17,10,0x363c43,0,0,Math.PI/2);
+  }
+  train.box(0,2.83,0,1.34,.26,3.1,0x586770);
+  train.box(0,1.92,-5.66,1.73,.91,.06,0x394958);
+  for(const x of [-.73,.73])train.box(x,1.08,-5.67,.26,.13,.05,0xffe7bd);
+  train.box(0,.25,0,1.68,.3,8.25,0x42474d);
+  return train.finish();
+}
+
 export function createCityLife(group,walkerSites) {
   const routes=[
     [[0,120],[0,-240],[-72,-240],[-72,120]],
@@ -121,6 +144,7 @@ export function createCityLife(group,walkerSites) {
     [[144,120],[144,-168],[0,-168],[0,120]]
   ].map(p=>smoothPath(p,3.15));
   const n=24,traffic=[];
+  const train=instances(group,commuterTrain(),new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide}),4);
   const bMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.38,metalness:.34,side:THREE.DoubleSide});
   const gMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.45,metalness:.38,side:THREE.DoubleSide});
   const eMat=new THREE.MeshBasicMaterial({vertexColors:true,toneMapped:false,side:THREE.DoubleSide});
@@ -160,6 +184,9 @@ export function createCityLife(group,walkerSites) {
     return Math.min(car.cruise,speedAhead+Math.max(0,ahead-5.2)*.64);
   }
   function update(dt,time,player,wet=1) {
+    const trainX=(time*9.6+202)%448-219;
+    for(let n=0;n<4;n++)set(train,n,trainX-n*11.75,8.81,-24,0,-Math.PI/2,0);
+    train.instanceMatrix.needsUpdate=true;
     for(const car of traffic) {
       const {route}=car;
       let desired=player?targetSpeed(car,player):car.cruise;

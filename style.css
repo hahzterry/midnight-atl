@@ -15,3 +15,4 @@ dialog{background:#101419;color:var(--paper);border:1px solid #434649;margin:aut
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .garage-open .cover{background:none}.garage-open .scrim{background:linear-gradient(90deg,#080c11ef 5%,#080c11c4 27%,transparent 58%)}.garage-open .car-caption{display:none}#diagnostic{position:absolute;top:4vh;right:calc(3.2vw + 53px);font:12px var(--mono);background:#000a;padding:7px;color:#c5ded1}dialog .launch svg{width:20px;height:20px}#world canvas{outline:0}
 @media(max-width:520px) and (min-height:600px){.garage-open .scrim{background:linear-gradient(0deg,#090b0e 24%,#090b0eee 35%,transparent 65%)}}
+#hud:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 48%,transparent 44%,rgba(3,7,13,.2) 100%);pointer-events:none}

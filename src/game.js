@@ -2,11 +2,10 @@ import * as T from 'three';
 import {createCar} from './car.js';
 import {createCity} from './city.js';
 import {createDrive} from './drive.js';
-import {createEnvironment,createRain,createRoadMirror,carLighting} from './atmosphere.js';
+import {createEnvironment,createRain,createRoadMirror,carLighting,createTyreEffects} from './atmosphere.js';
 
 const ease=(rate,dt)=>1-Math.exp(-rate*dt);
 const angle=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
-const clamp=T.MathUtils.clamp;
 
 function makeGate(scene) {
   const group=new T.Group(),hot=new T.MeshBasicMaterial({color:0xff4e3c,fog:false});
@@ -26,18 +25,44 @@ function makeGate(scene) {
 
 export async function createGame({onFrame,onFinish,getInput,audio}) {
   const renderer=new T.WebGPURenderer({antialias:false,alpha:false,powerPreference:'high-performance'});
-  await renderer.init();renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.18;
+  await renderer.init();renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.06;
   document.querySelector('#world').append(renderer.domElement);
   const camera=new T.PerspectiveCamera(58,1,.12,900),scene=new T.Scene();
   scene.background=new T.Color(0x29313c);scene.fog=new T.FogExp2(0x414a56,.0045);
   const env=createEnvironment(scene);
-  scene.add(new T.HemisphereLight(0xcde0ff,0x7e6458,1.3));
-  const key=new T.DirectionalLight(0xd8e7ff,2.2);key.position.set(-28,47,18);scene.add(key);
-  const rim=new T.DirectionalLight(0xffa18d,1.1);rim.position.set(20,7,-16);scene.add(rim);
+  scene.add(new T.HemisphereLight(0xc3cfe2,0x534b49,.93));
+  const key=new T.DirectionalLight(0xc9d9ec,1.5);key.position.set(-28,47,18);scene.add(key);
+  const rim=new T.DirectionalLight(0xff9985,.85);rim.position.set(20,7,-16);scene.add(rim);
   const city=createCity(scene),drive=createDrive(city),rain=createRain(scene),reflect=createRoadMirror(scene,city);
-  const lamps=carLighting(scene),gate=makeGate(scene);
+  const lamps=carLighting(scene),gate=makeGate(scene),tyreEffects=createTyreEffects(scene);
+  const scenePass=T.pass(scene,camera);
+  const frame=scenePass.getTextureNode();
+  const bloom=T.bloom(frame,.34,.42,.68);
+  const post=new T.PostProcessing(renderer,T.fxaa(frame).add(bloom));
+  const cubeTarget=new T.WebGLCubeRenderTarget(128,{type:T.HalfFloatType,generateMipmaps:false,minFilter:T.LinearFilter});
+  const probe=new T.CubeCamera(.6,520,cubeTarget);
+  let lastProbe=null,probeAge=10;
+  function updateProbe(p,dt,enabled) {
+    probeAge+=dt;
+    if(!enabled || (lastProbe && (probeAge<2.2 || Math.hypot(p.x-lastProbe.x,p.z-lastProbe.z)<35)))return;
+    car.group.visible=false;reflect(0,false);
+    probe.position.set(p.x,1.45,p.z);probe.updateMatrixWorld();
+    try{probe.update(renderer,scene);}finally{car.group.visible=true;}
+    car.group.traverse(o=>{const m=o.material;if(m?.isMeshStandardMaterial && m.envMap!==cubeTarget.texture){
+      m.envMap=cubeTarget.texture;m.envMapIntensity=m.isMeshPhysicalMaterial?1.18:.8;m.needsUpdate=true;
+    }});
+    lastProbe={x:p.x,z:p.z};probeAge=0;
+  }
   const garage=new T.Scene(),garageCam=new T.PerspectiveCamera(34,1,.1,100);
-  garage.background=new T.Color(0x101419);garage.fog=new T.FogExp2(0x101419,.07);garage.environment=env.env;garage.environmentIntensity=1.8;
+  garage.background=new T.Color(0x101419);garage.fog=new T.FogExp2(0x101419,.07);garage.environment=env.env;garage.environmentIntensity=1.05;
+  const studioCanvas=document.createElement('canvas');studioCanvas.width=512;studioCanvas.height=192;
+  const studioCtx=studioCanvas.getContext('2d');const fall=studioCtx.createLinearGradient(0,0,0,192);
+  fall.addColorStop(0,'#58616a');fall.addColorStop(.47,'#191d24');fall.addColorStop(.5,'#282c31');fall.addColorStop(1,'#0f1011');
+  studioCtx.fillStyle=fall;studioCtx.fillRect(0,0,512,192);
+  for(const [x,y,w,h,tint] of [[10,54,135,13,'#fbfaff'],[175,70,86,7,'#d4e7ff'],[36,23,142,17,'#d0dde5'],[323,32,104,21,'#fff3e9'],[405,85,78,4,'#f8f6f2']]){
+    studioCtx.fillStyle=tint;studioCtx.fillRect(x,y,w,h);
+  }
+  garage.environment=new T.CanvasTexture(studioCanvas);garage.environment.mapping=T.EquirectangularReflectionMapping;garage.environment.colorSpace=T.SRGBColorSpace;
   garage.add(new T.HemisphereLight(0xd4e2ed,0x797270,2.1));
   for(const [x,y,z,color,intensity] of [[-5,6,3,0xffe7d8,4],[4,3,-4,0x96c1e1,3],[2,2,5,0xffb89b,1]]){
     const l=new T.DirectionalLight(color,intensity);l.position.set(x,y,z);garage.add(l);
@@ -49,14 +74,16 @@ export async function createGame({onFrame,onFinish,getInput,audio}) {
 
   let car,activeCarKey='',stage='idle',quality='auto',weather='auto',wet=.48,elapsed=0;
   let nowPrev=0,fps=60,frames=0,lastWindow=0,chaseHeading=0,first=true,view=0,stageTime=0;
-  let fpsSlowWindows=0,fpsFastWindows=0,renderScale=1,mirrors=true,endShown=false,uiTimer=0;
-  const target=new T.Vector3(),eye=new T.Vector3(),aim=new T.Vector3(),look=new T.Vector3();
+  // Use the direct pass on adaptive WebGL 2 to keep the first interactive frame responsive.
+  const autoReflections=renderer.backend.isWebGPUBackend===true;
+  let fpsSlowWindows=0,fpsFastWindows=0,renderScale=1,mirrors=autoReflections,endShown=false,uiTimer=0;
+  const eye=new T.Vector3(),aim=new T.Vector3(),look=new T.Vector3();
   const raceCars=[0xa84132,0x4774ac].map(color=>{const model=createCar({color,variant:'track',lod:'traffic'});scene.add(model.group);model.group.visible=false;return model;});
   function setCar(opts){
     const id=opts.trim+'/'+opts.color;
     if(id!==activeCarKey){
       if(car){car.group.removeFromParent();car.dispose?.();}
-      car=createCar({variant:opts.trim,color:opts.color});activeCarKey=id;
+      car=createCar({variant:opts.trim,color:opts.color});activeCarKey=id;lastProbe=null;
     }
     drive.setTuning(opts.trim);
   }
@@ -67,7 +94,7 @@ export async function createGame({onFrame,onFinish,getInput,audio}) {
   }
   addEventListener('resize',size);size();
   function configure(p){
-    if(quality!==p.quality){quality=p.quality;renderScale=1;fpsSlowWindows=fpsFastWindows=0;mirrors=true;size();}
+    if(quality!==p.quality){quality=p.quality;renderScale=1;fpsSlowWindows=fpsFastWindows=0;mirrors=autoReflections;size();}
     weather=p.weather;
   }
   function chase(dt,p){
@@ -99,10 +126,12 @@ export async function createGame({onFrame,onFinish,getInput,audio}) {
   function start(mode,opts){
     configure(opts);setCar(opts);scene.add(car.group);
     if(mode==='race')drive.startRace();else drive.freeRoam();
-    first=true;endShown=false;setStage('play');
+    first=true;lastProbe=null;endShown=false;setStage('play');
   }
   function showroom(opts){
-    configure(opts);setCar(opts);garage.add(car.group);car.group.position.set(0,0,0);car.group.rotation.set(0,0,0);
+    configure(opts);setCar(opts);garage.add(car.group);car.group.position.set(0,0,0);car.group.rotation.set(0,0,0);car.setWetness?.(0);
+    car.group.traverse(o=>{if(o.material?.envMap===cubeTarget.texture){o.material.envMap=null;o.material.needsUpdate=true;}});
+
     car.update({steer:-.16,roll:0,pitch:0,wheelSpin:0,brake:0,suspension:.5,time:0});setStage('garage');
   }
   function setStage(s){
@@ -125,18 +154,24 @@ export async function createGame({onFrame,onFinish,getInput,audio}) {
     wet+=(wetTarget-wet)*ease(.68,dt);
     const p=drive.player;
     city.update(dt,elapsed,wet,p);drive.update(dt,getInput(),wet);
-    car.group.position.set(p.x,p.y,p.z);car.group.rotation.y=p.heading;car.update(p);
+    car.group.position.set(p.x,p.y,p.z);car.group.rotation.y=p.heading;car.update(p);car.setWetness?.(wet);
     raceCars.forEach((model,i)=>{const r=drive.rivals[i];model.group.visible=!!r;if(r){
       model.group.position.set(r.x,0,r.z);model.group.rotation.y=r.heading;model.update({wheelSpin:r.wheelSpin,brake:0,time:elapsed});}});
-    chase(dt,p);env.update(dt,p);lamps(p);rain(elapsed,wet,camera);reflect(wet,quality==='high'||(quality==='auto'&&mirrors));gate(drive.race);
-    scene.fog.density=.0038+.0028*wet;audio.update(dt,p,wet);renderer.render(scene,camera);
+    chase(dt,p);tyreEffects(dt,p,wet,camera);env.update(dt,p);lamps(p);rain(elapsed,wet,camera);updateProbe(p,dt,quality==='high'||(quality==='auto'&&mirrors));reflect(wet,quality==='high'||(quality==='auto'&&mirrors));gate(drive.race);
+    scene.fog.density=.0038+.0028*wet;audio.update(dt,p,wet);
+    if(quality==='high'||(quality==='auto'&&mirrors))post.render();else renderer.render(scene,camera);
     if(!lastWindow)lastWindow=now;
     frames++;
     if(now-lastWindow>=1000){
       fps=frames*1000/(now-lastWindow);lastWindow=now;frames=0;
-      if(quality==='auto'&&stageTime>2){
+      if(quality==='auto'&&stageTime>3.5){
         fpsSlowWindows=fps<50?fpsSlowWindows+1:0;fpsFastWindows=fps>57?fpsFastWindows+1:0;
-        if(fpsSlowWindows>=2){if(mirrors)mirrors=false;else renderScale=Math.max(.55,renderScale-.13);fpsSlowWindows=0;size();}
+        if(fpsSlowWindows>=2){
+          if(renderScale>.76)renderScale=Math.max(.75,renderScale-.14);
+          else if(mirrors)mirrors=false;
+          else renderScale=Math.max(.55,renderScale-.1);
+          fpsSlowWindows=0;size();
+        }
         else if(fpsFastWindows>=8&&renderScale<1){renderScale=Math.min(1,renderScale+.08);fpsFastWindows=0;size();}
       }
     }
