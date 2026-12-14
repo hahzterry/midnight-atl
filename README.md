@@ -67,3 +67,7 @@ node tests/touch.mjs
 The desktop check drives both cars and starts both races. It samples 360 animation frames at 1280 × 800. The touch check forces WebGL 2, emulates multi-touch steering and drifting, and samples 180 frames in heavy rain at 852 × 393. Phone emulation uses the host GPU.
 
 On the development Mac, the final local Chrome runs averaged 59.2 FPS with WebGPU and 41.5 FPS in the WebGL 2 storm test. The respective 95th-percentile frame times were 16.8 ms and 50 ms. These are short samples from different scenes and do not predict performance on a physical phone.
+
+## Built with
+
+Built with OpenAI Codex using **GPT-6.2 Astra** and **GPT-6.3 Astra**.
