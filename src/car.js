@@ -1,27 +1,30 @@
 import * as THREE from 'three';
-import { batches, finishes, packed } from './car-data.js';
+import * as coupe from './car-data.js';
+import * as fastback from './fastback-data.js';
 
 // The Blender-authored geometry is interleaved, quantized in metres and stored locally.
 const geometryCache = new Map();
-let source;
-function unpack() {
-  if (!source) {
-    const bytes = Uint8Array.from(atob(packed), (c) => c.charCodeAt(0));
-    source = new DataView(bytes.buffer);
+const sources = new Map();
+function unpack(model) {
+  if (!sources.has(model)) {
+    const bytes = Uint8Array.from(atob(model.packed), (c) => c.charCodeAt(0));
+    sources.set(model, new DataView(bytes.buffer));
   }
-  return source;
+  return sources.get(model);
 }
 
 const colorCache = new Map();
-function finishColor(name) {
-  if (!colorCache.has(name)) colorCache.set(name, new THREE.Color('#' + finishes[name][0]));
-  return colorCache.get(name);
+function finishColor(hex) {
+  if (!colorCache.has(hex)) colorCache.set(hex, new THREE.Color('#' + hex));
+  return colorCache.get(hex);
 }
 
 function geometryFor(variant, low) {
   const key = variant + (low ? '-low' : '-full');
   if (geometryCache.has(key)) return geometryCache.get(key);
-  const buffer = unpack();
+  const model = variant === 'fastback' ? fastback : coupe;
+  const {batches,finishes} = model;
+  const buffer = unpack(model);
   const groups = new Map();
   for (const [part, finish, minor, offset, count, indexCount] of batches) {
     if ((part === 'wheel' && low) || (part === 'wheelLow' && !low)) continue;
@@ -40,7 +43,7 @@ function geometryFor(variant, low) {
     if (!groups.has(id)) groups.set(id, {mount, shader, p: [], n: [], c: [], uv: [], traces: [], ids: []});
     const data = groups.get(id);
     const base = data.p.length / 3;
-    const tint = finishColor(finish);
+    const tint = finishColor(finishes[finish][0]);
     let cursor = offset;
     for (let i = 0; i < count; i++, cursor += 9) {
       const x = buffer.getInt16(cursor, true) / 8192;
@@ -189,13 +192,15 @@ function patch(target,material,x,y,z,width,length,ground=false) {
 
 const stations = [[-1,-1.34],[1,-1.34],[-1,1.34],[1,1.34]];
 export function createCar(options = {}) {
-  const variant = options.variant === 'track' ? 'track' : 'street';
+  const variant = ['track','fastback'].includes(options.variant) ? options.variant : 'street';
+  const isHikari = variant === 'fastback';
   const low = options.lod === 'traffic';
   const group = new THREE.Group();
-  group.name = variant === 'track' ? 'Akari GT-R' : 'Akari GT';
+  group.name = {street:'Akari GT',track:'Akari GT-R',fastback:'Hikari RS'}[variant];
   const body = new THREE.Group();
   group.add(body);
-  const mats = makeMaterials(options.color ?? (variant === 'track' ? 0x566579 : 0x8c9aaa),low);
+  const paint = {street:0x8c9aaa,track:0x566579,fastback:0xc74926};
+  const mats = makeMaterials(options.color ?? paint[variant],low);
   const wheels = [];
   const calipers = [];
   for (const {mount,shader,geo} of geometryFor(variant,low)) {
@@ -221,7 +226,12 @@ export function createCar(options = {}) {
     reflected=effect(0xe51e20,.075);
     const headwash=effect(0xd2e5f8,.09);
     for (const s of [-1,1]) {
-      for (const x of [.416,.655]) patch(body,halo,s*x,.654,2.29,.465,.465);
+      if (isHikari) {
+        patch(body,halo,s*.397,.75,2.282,1.20,.24);
+        patch(body,halo,s*.706,.737,2.286,.48,.32);
+      } else {
+        for (const x of [.416,.655]) patch(body,halo,s*x,.654,2.29,.465,.465);
+      }
       patch(group,reflected,s*.54,.038,2.71,.88,2.15,true);
       const pool=patch(group,headwash,s*.69,.04,-5.65,2.36,8.13,true);
       pool.rotation.z=-s*.047;

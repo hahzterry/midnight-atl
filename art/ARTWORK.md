@@ -1,6 +1,6 @@
 # Original image sources
 
-The three raster images below were generated for this project with the built-in ImageGen tool. The title screen uses a still image. The two texture sheets appear on geometry inside the live city. The drivable coupe comes from the editable Blender scene and its mesh generator.
+The three raster images below were generated for this project with the built-in ImageGen tool. The title screen uses a still image. The two texture sheets appear on geometry inside the live city. The Akari coupe and Hikari fastback each have an editable Blender scene and a mesh generator in this folder. [The gameplay screenshot](../media/gameplay.jpg) was captured during a live Neon Switchback race.
 
 ## Title image
 

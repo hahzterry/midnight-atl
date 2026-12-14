@@ -1,14 +1,25 @@
 # Midnight Shift
 
-[Play the game](https://zhenzhenliu-propel.github.io/midnight-shift/)
+[Play Midnight Shift](https://zhenzhenliu-propel.github.io/midnight-shift/)
 
-A single-player, open-world night-driving game set in a fictional Shinjuku district. Drive the Akari GT or GT-R through a connected grid of Japanese shopping streets, or race two rivals in a two-lap circuit. The garage offers two vehicle trims and four paint finishes.
+Take the Hikari RS through Neon Switchback or find a side street and practise linking drifts. This single-player browser game is set in a compact, fictional version of Shinjuku with 49 connected street segments, animated pedestrians, moving traffic and changing rain.
 
-![In-game chase camera on the Shinjuku boulevard in light rain](media/gameplay.jpg)
+![The Hikari RS leads Neon Switchback on Chūō Avenue in the running game](media/gameplay.jpg)
 
-## Play
+## Getting started
 
-Open the link in a hardware-accelerated browser. Select **Free roam** or **Circuit race** and press **Start engine**. The renderer chooses WebGPU when available and falls back to WebGL 2. Settings include adaptive, cinematic and performance rendering, dynamic or fixed weather, and sound levels. Best race time and preferences are saved locally in the browser.
+Open the game in a hardware-accelerated browser. Choose **Garage** to rotate the car and try six paint finishes. The Akari GT has softer road suspension, the Akari GT-R has more boost, and the mid-engine Hikari RS turns in fastest.
+
+Select **Back to drive**, then choose **Free roam** or **Circuit race** and press **Start engine**. Click the course name to change routes. Each race has two computer-controlled rivals and its own personal best.
+
+| Circuit | Length per lap | Laps | Gates per lap |
+| --- | ---: | ---: | ---: |
+| Shinjuku Circuit | 684 m | 2 | 11 |
+| Neon Switchback | 984 m | 1 | 15 |
+
+Cyan arrows mark the racing line. Amber marks tighter corners. Red prompts you to brake. The minimap rotates with the car, and the turn indicator gives advance warning and directions after a missed turn. Cross the chequered line heading north.
+
+In free roam, steer and briefly apply the handbrake to start a slide. Straighten up to bank the score, or link another slide before the score settles. A hard collision breaks the chain. The browser saves your best drift, race times and settings locally.
 
 | Action | Keyboard |
 | --- | --- |
@@ -16,41 +27,43 @@ Open the link in a hardware-accelerated browser. Select **Free roam** or **Circu
 | Brake, then reverse | S or ↓ |
 | Steer | A/D or ←/→ |
 | Handbrake | Space |
-| Cycle chase camera | C |
+| Cycle three chase views | C |
+| Look back | Hold Q |
 | Recover car | R |
 | Pause | Esc |
 | Mute | M |
 
-Touch controls appear on touch devices. A standard gamepad uses the left stick, triggers and A button. The pause menu can switch between the circuit and free roam.
+Touch controls appear on touch devices. A standard gamepad uses the left stick, triggers, A for handbrake and Y to look back. The pause menu lets you switch circuits, return to free roam, change weather or adjust graphics quality.
 
 ## Run locally
 
-Serve the repository root over HTTP. The game ships with its runtime dependencies and requires no build step.
+Serve the repository root over HTTP. The runtime ships with the game and requires no build step.
 
 ```sh
 python3 -m http.server 4173 --bind 127.0.0.1
 ```
 
-Open [localhost:4173](http://localhost:4173). Append `?diagnostics=1` to display the rendering backend, measured frame rate and render scale while driving.
+Open [localhost:4173](http://localhost:4173). Append `?diagnostics=1` to display the rendering backend, measured frame rate and render scale while driving on desktop.
 
-## Source and artwork
+## Models and simulation
 
-- `art/akari-gt.blend` is the editable Blender scene, including the body, wheels, brakes and aero kits. Run `blender -b -P art/model_coupe.py` in the repository to regenerate the scene and packed browser geometry. Plain Python can regenerate the browser mesh alone.
-- `src/city*.js` generates architecture, storefronts, street markings, signs, pedestrians and traffic from geometry, seeded textures and two original facade sheets.
-- `src/drive.js` runs the tire, drivetrain and suspension model at 120 Hz and handles contacts, race progress and AI.
-- `src/audio.js` synthesizes engine, drivetrain, road, rain and contact audio using Web Audio.
-- `src/atmosphere.js` provides the cloud field, weather effects, lighting and reflected street surface.
-- `media/title.jpg` is original generated title artwork. The playable city and garage render in real time. The [artwork provenance file](art/ARTWORK.md) records the source and prompts for all three generated images.
-- Three.js r169 is vendored under the [MIT license](vendor/THREE-LICENSE). The runtime uses local files for every model, texture, sound and script.
+- The original Blender models are [Akari GT](art/akari-gt.blend) and [Hikari RS](art/hikari-rs.blend). Running `blender -b -P art/model_coupe.py` or `blender -b -P art/model_fastback.py` regenerates the corresponding scene and browser geometry. Plain Python regenerates the browser mesh alone.
+- `src/city*.js` creates the architecture, shopfronts, road markings, train station, signs, pedestrians and traffic. [Artwork notes](art/ARTWORK.md) document the original generated title image and two facade sheets. The city and garage render in real time.
+- `src/drive.js` simulates tyres, shifting, load transfer, suspension, collisions and AI at 120 Hz. It uses a simplified two-axle model with steering assistance. `src/routes.js` defines the gates, rounded driving lines and braking profiles.
+- `src/audio.js` synthesizes the engines, gear changes, tyre noise, weather and impacts with Web Audio.
+- Three.js r169 is vendored under the [MIT licence](vendor/THREE-LICENSE). Models, textures, sound synthesis and scripts all load locally.
 
-## Verification
+## Graphics and testing
 
-Run the deterministic simulation suite with `node --test tests/handling.test.mjs`. The seven tests cover acceleration, shifting, braking, reversing, handbrake grip loss and recovery, impacts, AI cornering and race completion.
+WebGPU is preferred. Cinematic quality uses a planar wet-road reflection, surface distortion, a local reflection cubemap for the car, clearcoat, bloom and anti-aliasing. The cloud sky integrates a three-dimensional noise field into a sky texture at startup. Adaptive mode reduces resolution and effects on slower hardware. WebGL 2 uses a lighter rendering path by default. Frame rate varies with the GPU, browser and scene.
 
-The optional browser smoke test exercises garage selections, acceleration, recovery, racing and pause. With Playwright and its Chromium browser installed, run the local server, then run `node tests/browser.mjs`. Pass a URL to test a hosted build. The test reports average frame rate and 95th-percentile frame time over 360 animation frames at 1280 × 800.
+Run `node --test tests/*.test.mjs` for 17 simulation, navigation and drift tests. For browser checks, install Playwright with Chromium separately, start the local server and run the following commands. Both tests also accept a hosted URL as an argument.
 
-## Rendering and performance
+```sh
+node tests/browser.mjs
+node tests/touch.mjs
+```
 
-Cinematic quality uses a planar reflection pass for the wet road, a local cubemap for the vehicle, physically based clearcoat, bloom and anti-aliasing. The cloud sky integrates a three-dimensional noise volume into a sky texture at startup. Adaptive quality reduces effects and resolution as frame time increases. The WebGL 2 default uses a less expensive direct rendering path.
+The desktop check drives both cars and starts both races. It samples 360 animation frames at 1280 × 800. The touch check forces WebGL 2, emulates multi-touch steering and drifting, and samples 180 frames in heavy rain at 852 × 393. Phone emulation uses the host GPU.
 
-On the development Mac, a 1280 × 800 Chrome WebGPU race sample averaged 60.0 FPS over 360 frames, with a 16.7 ms 95th-percentile frame time. A separate WebGL 2 test on a mobile-emulated viewport averaged 34.4 FPS in heavy rain. This compact browser game uses one interconnected district, two trims of the same original coupe, and one circuit.
+On the development Mac, the final local Chrome runs averaged 59.2 FPS with WebGPU and 41.5 FPS in the WebGL 2 storm test. The respective 95th-percentile frame times were 16.8 ms and 50 ms. These are short samples from different scenes and do not predict performance on a physical phone.

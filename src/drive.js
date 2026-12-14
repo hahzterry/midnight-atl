@@ -1,4 +1,7 @@
 // Metres, seconds and radians. The render model faces -Z. Positive steering turns right.
+import {FINISH, FINISH_HALF_WIDTH, findCourse} from './routes.js'
+export {circuits} from './routes.js'
+
 const STEP = 1 / 120
 const G = 9.81
 const MASS = 1420
@@ -6,22 +9,22 @@ const FRONT = 1.2
 const REAR = 1.47
 const TYRE_RADIUS = 0.34
 const RATIOS = [0, 3.36, 2.19, 1.57, 1.23, 1.0, 0.80]
-const BEST_KEY = 'midnight-shift/shinjuku-circuit/v1'
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
 const approach = (a, b, rate, t) => a + (b - a) * (1 - Math.exp(-rate * t))
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
 const lerp = (a, b, t) => a + (b - a) * t
-const mixPoint = (a, b, t) => ({x: lerp(a.x, b.x, t), z: lerp(a.z, b.z, t)})
 const SPAWN = {x: 3, z: 38}
-const FINISH = {x: 3, z: 22}
-const ROUTE = [
-  [3, -24], [3, -96], [3, -165], [72, -165], [141, -165],
-  [141, -96], [141, -24], [141, 45], [72, 45], [3, 45], [3, 22],
-].map(([x, z]) => ({x, z}))
+const tunes = {
+  street: {boost: 1, shift: 0.16, spring: 1, mu: 1.15, inertia: 2410, steering: 8.8},
+  track: {boost: 1.20, shift: 0.095, spring: 1.22, mu: 1.22, inertia: 2410, steering: 9.8},
+  fastback: {boost: 1.13, shift: 0.082, spring: 1.17, mu: 1.25, inertia: 2050, steering: 11.4},
+}
 
-function readBest() {
-  try { return Number(globalThis.localStorage?.getItem(BEST_KEY)) || null }
-  catch { return null }
+function readBest(key) {
+  try {
+    const seconds = Number(globalThis.localStorage?.getItem(key))
+    return Number.isFinite(seconds) && seconds > 0 ? seconds : null
+  } catch { return null }
 }
 
 function newPlayer() {
@@ -33,7 +36,7 @@ function newPlayer() {
   }
 }
 
-function powertrain(p, u, input, dt, track) {
+function powertrain(p, u, input, dt, tune) {
   const throttle = clamp(Number(input.throttle) || 0, 0, 1)
   const brakeInput = clamp(Number(input.brake) || 0, 0, 1)
   if (Math.abs(u) < 0.65 && brakeInput > 0.1 && throttle < 0.1) p.reverseTimer += dt
@@ -55,7 +58,7 @@ function powertrain(p, u, input, dt, track) {
     else if (engineRPM < 2600 && gear > 1) gear--
     if (gear !== p.gear) {
       p.gear = gear
-      p.shiftTimer = track ? 0.095 : 0.16
+      p.shiftTimer = tune.shift
       ratio = RATIOS[gear]
       engineRPM = wheelRPM * ratio * 3.91
     }
@@ -64,15 +67,15 @@ function powertrain(p, u, input, dt, track) {
   p.rpm = approach(p.rpm, clamp(Math.max(clutchRPM, engineRPM), 900, 7560), 12, dt)
   const torque = 346 + 89 * Math.exp(-Math.pow((p.rpm - 4300) / 2400, 2))
   const limiter = reverse ? 1 - clamp((Math.abs(u) - 10) / 2, 0, 1) : 1 - clamp((engineRPM - 7200) / 350, 0, 1)
-  return torque * (track ? 1.20 : 1) * ratio * 3.91 * 0.89 / TYRE_RADIUS * accelerator *
+  return torque * tune.boost * ratio * 3.91 * 0.89 / TYRE_RADIUS * accelerator *
     (p.shiftTimer > 0 ? 0.28 : 1) * limiter * (reverse ? -1 : 1)
 }
 
-function suspension(p, ax, ay, dt, track) {
+function suspension(p, ax, ay, dt, tune) {
   // Body rotation and heave are damped springs. Road ripples are spatial so parked wheels rest.
   const pitchTarget = clamp(ax * 0.0052, -0.076, 0.068)
   const rollTarget = clamp(ay * 0.0062, -0.086, 0.086)
-  const spring = track ? 1.22 : 1
+  const spring = tune.spring
   p.pitchVelocity += ((pitchTarget - p.pitch) * 99 * spring - p.pitchVelocity * 14) * dt
   p.rollVelocity += ((rollTarget - p.roll) * 112 * spring - p.rollVelocity * 15) * dt
   p.pitch += p.pitchVelocity * dt
@@ -84,38 +87,50 @@ function suspension(p, ax, ay, dt, track) {
   p.suspension = clamp(0.5 - p.y * 4 + p.pitch * 1.35, 0, 1)
 }
 
-function integrate(p, input, wetness, dt, track) {
+function integrate(p, input, wetness, dt, tune) {
   const sin = Math.sin(p.heading), cos = Math.cos(p.heading)
   const u = -sin * p.vx - cos * p.vz
   const v = cos * p.vx - sin * p.vz
   const speed = Math.abs(u)
   const handbrake = input.handbrake ? 1 : 0
   const steerInput = clamp(Number(input.steer) || 0, -1, 1)
-  const maxAngle = 0.54 / (1 + speed * 0.037)
-  p.steer = approach(p.steer, steerInput * maxAngle, steerInput ? 7.3 : 10.5, dt)
-  const mu = (track ? 1.22 : 1.15) - 0.25 * clamp(wetness, 0, 1)
-  const engine = powertrain(p, u, input, dt, track)
+  // A progressive rack gives analogue sticks a fine centre and keeps keyboard
+  // corrections small at speed. Faster return permits quick changes of direction.
+  const maxAngle = 0.61 / (1 + speed * 0.034 + speed * speed * 0.00098)
+  const steerTarget = steerInput * (0.72 + 0.28 * Math.abs(steerInput)) * maxAngle
+  const steerRate = steerInput * p.steer > 0 ? tune.steering : 14
+  p.steer = approach(p.steer, steerTarget, steerRate, dt)
+  const mu = tune.mu - 0.25 * clamp(wetness, 0, 1)
+  const engine = powertrain(p, u, input, dt, tune)
   const drag = 0.44 * u * speed + 195 * Math.tanh(u * 2.5)
   const brakeForce = (p.brake * 14800 + handbrake * 3300) * Math.tanh(u * 2.8)
   const longitudinal = clamp(engine - brakeForce, -mu * MASS * G, mu * MASS * G) - drag
   const frontLoad = MASS * G * REAR / (FRONT + REAR) - longitudinal * 0.43 / (FRONT + REAR)
   const rearLoad = MASS * G - frontLoad
-  const frontLimit = frontLoad * mu
-  // Rear torque and longitudinal braking consume part of the available tyre force.
-  const rearUse = Math.min(0.9, Math.abs(engine) * 0.68 / Math.max(1, rearLoad * mu))
+  // ABS retains steering under braking. Rear drive and braking share the
+  // available tyre grip with cornering, while the handbrake can lock the rear.
+  const brakeUse = Math.min(0.87, Math.abs(brakeForce) / (mu * MASS * G))
+  const frontLimit = frontLoad * mu * Math.sqrt(1 - brakeUse * brakeUse)
+  const rearUse = Math.min(0.9, Math.max(brakeUse * 0.83, Math.abs(engine) * 0.68 / (rearLoad * mu)))
   const rearLimit = rearLoad * mu * Math.sqrt(1 - rearUse * rearUse) * (1 - handbrake * 0.69)
   const denom = Math.max(3.4, speed)
   const frontSlip = Math.atan((u * Math.tan(p.steer) - v - FRONT * p.yawRate) / denom)
   const rearSlip = Math.atan((-v + REAR * p.yawRate) / denom)
   const frontForce = frontLimit * Math.tanh(frontSlip * 8.3)
   const rearForce = rearLimit * Math.tanh(rearSlip * 9.3)
-  const ay = (frontForce + rearForce) / MASS
-  const ax = longitudinal / MASS
+  // Resolve the turned front wheel's force into the chassis frame so a
+  // coasting turn scrubs speed rather than introducing kinetic energy.
+  const ay = (frontForce * Math.cos(p.steer) + rearForce) / MASS
+  const ax = (longitudinal - frontForce * Math.sin(p.steer)) / MASS
   p.vx += (-sin * ax + cos * ay) * dt
   p.vz += (-cos * ax - sin * ay) * dt
   // Modest stability assistance allows sustained slides, especially on the handbrake.
-  const yawDamping = (1 - handbrake * 0.78) * (1.15 + speed * 0.038)
-  p.yawRate += ((FRONT * frontForce - REAR * rearForce) / 2410 - yawDamping * p.yawRate) * dt
+  const slide = clamp((Math.abs(rearSlip) - 0.095) * 4, 0, 1)
+  const recovery = slide * (1 - Math.abs(steerInput)) * (1 - handbrake)
+  const yawDamping = (1 - handbrake * 0.78) * (1.15 + speed * 0.038) + recovery * 1.6
+  p.yawRate += ((FRONT * frontForce - REAR * rearForce) / tune.inertia - yawDamping * p.yawRate) * dt
+  // Restore alignment when a slide is released, without fighting counter-steer.
+  p.yawRate += recovery * Math.atan2(v, Math.max(speed, 4)) * 4.1 * dt
   p.yawRate = clamp(p.yawRate, -3.15, 3.15)
   p.heading -= p.yawRate * dt
   p.x += p.vx * dt
@@ -126,7 +141,7 @@ function integrate(p, input, wetness, dt, track) {
   p.wheelSpin += u / TYRE_RADIUS * dt
   p.slip = approach(p.slip, clamp((Math.abs(rearSlip) - 0.055) * 2.8 + handbrake * Math.min(speed / 23, 0.45), 0, 1), 7, dt)
   p.impact = Math.max(0, p.impact - dt * 1.9)
-  suspension(p, ax, ay, dt, track)
+  suspension(p, ax, ay, dt, tune)
 }
 
 function resolveContact(p, nx, nz, depth, vx = 0, vz = 0) {
@@ -196,96 +211,30 @@ function contacts(p, city, rivals) {
   }
 }
 
-// Sample a rounded racing line once. Its distance coordinate powers lookahead braking and ranking.
-function makeLine() {
-  const vertices = [FINISH, {x: 3, z: -165}, {x: 141, z: -165}, {x: 141, z: 45}, {x: 3, z: 45}]
-  const line = []
-  function add(p) {
-    const last = line.at(-1)
-    line.push({...p, s: last ? last.s + dist(last, p) : 0})
-  }
-  function straight(p) {
-    const last = line.at(-1), n = Math.ceil(dist(last, p) / 2.5)
-    for (let i = 1; i <= n; i++) add(mixPoint(last, p, i / n))
-  }
-  add(FINISH)
-  for (let i = 1; i < vertices.length; i++) {
-    const prev = vertices[i - 1], vertex = vertices[i], next = vertices[(i + 1) % vertices.length]
-    const a = mixPoint(vertex, prev, 8 / dist(vertex, prev))
-    const b = mixPoint(vertex, next, 8 / dist(vertex, next))
-    straight(a)
-    for (let j = 1; j <= 12; j++) {
-      const t = j / 12
-      add(mixPoint(mixPoint(a, vertex, t), mixPoint(vertex, b, t), t))
-    }
-  }
-  straight(FINISH)
-  return line
-}
-const LINE = makeLine()
-const LENGTH = LINE.at(-1).s
-
-function lineIndex(distance) {
-  let low = 0, high = LINE.length - 1
-  while (low + 1 < high) {
-    const mid = (low + high) >> 1
-    if (LINE[mid].s <= distance) low = mid
-    else high = mid
-  }
-  return low
+function positionOnLine(course, car) {
+  const p = course.linePoint(car.distance), angle = course.tangent(car.distance)
+  car.x = p.x + Math.cos(angle) * car.lane
+  car.z = p.z - Math.sin(angle) * car.lane
+  return angle
 }
 
-const loopDistance = s => (s % LENGTH + LENGTH) % LENGTH
-function linePoint(s) {
-  const distance = loopDistance(s), low = lineIndex(distance)
-  const a = LINE[low], b = LINE[low + 1]
-  return mixPoint(a, b, (distance - a.s) / (b.s - a.s))
-}
-function tangent(s) {
-  const a = linePoint(s - 1.7), b = linePoint(s + 1.7)
-  return Math.atan2(a.x - b.x, a.z - b.z)
-}
-
-// Work backward from each bend's grip-limited apex speed to establish braking zones.
-const SPEED_PROFILE = LINE.map(pt => {
-  const angle = tangent(pt.s + 1.5) - tangent(pt.s - 1.5)
-  const curvature = Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle))) / 3
-  return Math.min(35, Math.sqrt(8.7 / Math.max(0.001, curvature * (1 + 3.2 * curvature))))
-})
-for (let pass = 0; pass < 2; pass++) {
-  SPEED_PROFILE[SPEED_PROFILE.length - 1] = SPEED_PROFILE[0]
-  for (let i = LINE.length - 2; i >= 0; i--)
-    SPEED_PROFILE[i] = Math.min(SPEED_PROFILE[i],
-      Math.sqrt(SPEED_PROFILE[i + 1] ** 2 + 2 * 7.4 * (LINE[i + 1].s - LINE[i].s)))
-}
-function cornerSpeed(s) {
-  const distance = loopDistance(s), i = lineIndex(distance)
-  return lerp(SPEED_PROFILE[i], SPEED_PROFILE[i + 1], (distance - LINE[i].s) / (LINE[i + 1].s - LINE[i].s))
-}
-const CHECK_DISTANCE = ROUTE.map((gate, i) => i === ROUTE.length - 1 ? LENGTH :
-  LINE.reduce((nearest, pt) => dist(pt, gate) < dist(nearest, gate) ? pt : nearest, LINE[0]).s)
-
-function routeProgress(race, p) {
-  const i = race.checkpoint, prev = i ? ROUTE[i - 1] : FINISH, next = ROUTE[i]
-  const dx = next.x - prev.x, dz = next.z - prev.z
-  const t = clamp(((p.x - prev.x) * dx + (p.z - prev.z) * dz) / (dx * dx + dz * dz), 0, 1)
-  return (race.lap - 1) * LENGTH + lerp(i ? CHECK_DISTANCE[i - 1] : 0, CHECK_DISTANCE[i], t)
-}
-
-function placeRival(car, dt) {
-  const p = linePoint(car.distance), angle = tangent(car.distance)
-  const lane = car.lane
-  car.x = p.x + Math.cos(angle) * lane
-  car.z = p.z - Math.sin(angle) * lane
-  car.heading = angle - Math.atan2(car.laneRate || 0, Math.max(1, car.speed))
+function placeRival(course, car, dt) {
+  const angle = positionOnLine(course, car)
+  const previous = car.heading
+  const desired = angle - Math.atan2(car.laneRate, Math.max(1, car.speed))
+  const delta = Math.atan2(Math.sin(desired - previous), Math.cos(desired - previous))
+  const maxYaw = dt * 10.2 / Math.max(3, car.speed)
+  car.heading = dt ? previous + clamp(delta, -maxYaw, maxYaw) : desired
+  const steer = dt ? Math.atan((previous - car.heading) * (FRONT + REAR) / (dt * Math.max(2, car.speed))) : 0
+  car.steer = approach(car.steer, steer, 12, dt)
   car.wheelSpin += car.speed / TYRE_RADIUS * dt
 }
 
-function updateRival(car, rivals, player, city, dt, wetness, raceLength) {
+function updateRival(course, car, rivals, player, city, dt, wetness, raceLength) {
   const roadGrip = 1 - 0.12 * wetness
-  let targetSpeed = Math.min(car.cruise, cornerSpeed(car.distance)) * roadGrip
+  let targetSpeed = Math.min(car.cruise, course.cornerSpeed(car.distance)) * roadGrip
   let targetLane = car.homeLane + 0.29 * Math.sin(car.distance * 0.029 + car.homeLane)
-  const roadHeading = tangent(car.distance)
+  const roadHeading = course.tangent(car.distance)
   const fx = -Math.sin(roadHeading), fz = -Math.cos(roadHeading)
   let nearestHazard = Infinity
   const avoid = other => {
@@ -318,35 +267,52 @@ function updateRival(car, rivals, player, city, dt, wetness, raceLength) {
   avoid(player)
   for (const other of rivals) avoid(other)
   for (const traffic of city.traffic || []) avoid(traffic)
-  if (car.distance >= raceLength) {
-    targetLane = -4.4
-    targetSpeed = Math.min(targetSpeed, Math.sqrt(8 * Math.max(0, raceLength + 58 - car.distance)))
+  const finished = car.distance >= raceLength
+  if (finished) {
+    // Separate pull-off positions keep the two finishers clear of one another
+    // and the next junction. The centre lane stays open for the player.
+    targetLane = car.homeLane < 0 ? -8.5 : 2.5
+    const pullOff = car.homeLane < 0 ? 69 : 59
+    targetSpeed = Math.min(targetSpeed, Math.sqrt(8 * Math.max(0, raceLength + pullOff - car.distance)))
   }
   const laneTargetRate = clamp((targetLane - car.lane) * 1.5, -1.7, 1.7) * clamp(car.speed / 3, 0, 1)
   car.laneRate += clamp(laneTargetRate - car.laneRate, -2.4 * dt, 2.4 * dt)
   car.lane += car.laneRate * dt
-  car.speed += clamp(targetSpeed - car.speed, -11 * dt, car.accel * dt)
+  const acceleration = clamp((targetSpeed - car.speed) / dt, -11, car.accel)
+  car.brake = approach(car.brake, clamp(-acceleration / 7.4, 0, 1), 12, dt)
+  car.speed += acceleration * dt
   car.distance += car.speed * dt
-  placeRival(car, dt)
+  placeRival(course, car, dt)
   // A crossing vehicle can emerge from behind a corner inside the prediction horizon.
   // Resolve a side contact in track coordinates so the rival remains on its racing line.
-  const yaw = tangent(car.distance), rightX = Math.cos(yaw), rightZ = -Math.sin(yaw)
-  for (const other of city.traffic || []) {
+  let yaw = course.tangent(car.distance)
+  function separate(other) {
+    const rightX = Math.cos(yaw), rightZ = -Math.sin(yaw)
     const dx = car.x - other.x, dz = car.z - other.z
-    if (dx * dx + dz * dz >= 21) continue
+    if (dx * dx + dz * dz >= 21) return
     const along = -dx * Math.sin(yaw) - dz * Math.cos(yaw), side = dx * rightX + dz * rightZ
     const alignment = Math.abs(Math.cos((other.heading || 0) - yaw))
     const sideRadius = 0.96 + lerp(2.2, 0.96, alignment)
     const endRadius = 2.25 + lerp(0.96, 2.2, alignment)
     const required = sideRadius * Math.sqrt(Math.max(0, 1 - (along / endRadius) ** 2))
-    if (Math.abs(side) >= required) continue
-    const offset = (side < 0 ? -1 : 1) * (required - Math.abs(side))
+    if (Math.abs(side) >= required) return
+    const push = (side < 0 ? -1 : 1) * (required - Math.abs(side))
+    // Side contacts must not push the racer beyond a curb. If the available
+    // outside lane is blocked, brake to fall behind the crossing car.
+    const offset = finished ? push : clamp(car.lane + push, -3.8, 3.8) - car.lane
     car.lane += offset
-    car.x += rightX * offset
-    car.z += rightZ * offset
-    if (car.laneRate * offset < 0) car.laneRate *= 0.3
+    if (Math.abs(offset) < Math.abs(push) - 0.001) {
+      const gap = (side + offset) / sideRadius
+      const clearance = endRadius * Math.sqrt(Math.max(0, 1 - gap * gap))
+      car.distance += Math.sign(along || -1) * Math.max(0, clearance - Math.abs(along))
+      car.speed = Math.max(0, car.speed - 10 * dt)
+      car.brake = 1
+    }
+    yaw = positionOnLine(course, car)
     car.speed = Math.max(0, car.speed - Math.min(0.25, Math.abs(offset)) * 0.8)
   }
+  for (const other of city.traffic || []) separate(other)
+  for (const other of rivals) if (other !== car) separate(other)
 }
 
 function parked(p, x, z, heading) {
@@ -355,25 +321,44 @@ function parked(p, x, z, heading) {
 
 export function createDrive(city = {}) {
   const player = newPlayer(), rivals = []
+  let course = findCourse()
+  const bests = new Map()
   const race = {
-    name: 'Shinjuku Circuit', phase: 'roam', route: ROUTE.map(p => ({...p})),
-    checkpoint: 0, lap: 1, laps: 2, position: 1, countdown: 0, time: 0, best: readBest(),
-    result: null, distance: 0, length: LENGTH, opponents: 0,
+    ...course.meta, phase: 'roam',
+    checkpoint: 0, lap: 1, position: 1, countdown: 0, time: 0, best: readBest(course.bestKey),
+    result: null, distance: 0, opponents: 0,
   }
   let accumulator = 0
-  let track = false
-  function setTuning(trim) { track = trim === 'track' }
-  function startRace() {
-    parked(player, FINISH.x, FINISH.z + 4.5, 0)
-    Object.assign(race, {phase: 'countdown', checkpoint: 0, lap: 1, position: 3, countdown: 3, time: 0,
+  let tune = tunes.street
+  let gridX = FINISH.x
+  function setTuning(trim) { tune = Object.hasOwn(tunes, trim) ? tunes[trim] : tunes.street }
+  // Retrying mid-session may put a traffic car directly on a grid slot. Look
+  // ahead through the countdown, then stagger the affected slot on the wide avenue.
+  function clearGridLane(x, z) {
+    const occupied = lane => (city.traffic || []).some(other => {
+      const dx = other.x - lane, dz = other.z - z
+      const vx = -Math.sin(other.heading || 0) * (other.speed || 0)
+      const vz = -Math.cos(other.heading || 0) * (other.speed || 0)
+      const arrival = clamp(-(dx * vx + dz * vz) / Math.max(.01, vx * vx + vz * vz), 0, 3.2)
+      return Math.abs(dx + vx * arrival) < 2.2 && Math.abs(dz + vz * arrival) < 5
+    })
+    return [x, 6.5, -6.5, 0].find(lane => !occupied(lane)) ?? x
+  }
+  function startRace(routeId) {
+    course = findCourse(routeId)
+    const best = readBest(course.bestKey) || bests.get(course.bestKey) || null
+    gridX = clearGridLane(FINISH.x, FINISH.z + 4.5)
+    parked(player, gridX, FINISH.z + 4.5, 0)
+    Object.assign(race, {...course.meta, best, phase: 'countdown', checkpoint: 0, lap: 1, position: 3, countdown: 3, time: 0,
       distance: 0, opponents: 2, result: null})
     rivals.length = 0
     const colors = [0x94372d, 0x4367a6]
     for (let i = 0; i < 2; i++) {
       const lane = i === 0 ? -3.0 : 1.2
-      const car = {distance: i === 0 ? 0 : 4.8, homeLane: lane, lane, laneRate: 0, speed: 0, wheelSpin: 0,
+      const car = {distance: i === 0 ? 0 : 4.8, homeLane: lane, lane, laneRate: 0, speed: 0, wheelSpin: 0, steer: 0, brake: 0,
         heading: 0, y: 0, radius: 1.42, color: colors[i], cruise: 24.6 + i * 2.5, accel: 5.8 + i * 0.37}
-      placeRival(car, 0)
+      car.lane = clearGridLane(FINISH.x + lane, FINISH.z - car.distance) - FINISH.x
+      placeRival(course, car, 0)
       rivals.push(car)
     }
     accumulator = 0
@@ -402,9 +387,9 @@ export function createDrive(city = {}) {
     parked(player, x, z, heading)
   }
   function resetCar() {
-    if (race.phase === 'countdown') { parked(player, FINISH.x, FINISH.z + 4.5, 0); return }
+    if (race.phase === 'countdown') { parked(player, gridX, FINISH.z + 4.5, 0); return }
     if (race.phase === 'racing') {
-      const base = race.checkpoint ? ROUTE[race.checkpoint - 1] : FINISH, target = ROUTE[race.checkpoint]
+      const base = race.checkpoint ? race.route[race.checkpoint - 1] : FINISH, target = race.route[race.checkpoint]
       recoverAt(base.x, base.z, Math.atan2(base.x - target.x, base.z - target.z))
       return
     }
@@ -433,29 +418,30 @@ export function createDrive(city = {}) {
       return
     }
     const previousZ = player.z
-    integrate(player, input, wetness, dt, track)
+    integrate(player, input, wetness, dt, tune)
     if (race.phase === 'racing' || race.phase === 'finished')
-      for (const car of rivals) updateRival(car, rivals, player, city, dt, wetness, race.laps * LENGTH)
+      for (const car of rivals) updateRival(course, car, rivals, player, city, dt, wetness, race.laps * race.length)
     contacts(player, city, rivals)
     if (race.phase !== 'racing') return
     race.time += dt
-    const gate = ROUTE[race.checkpoint]
-    const atFinish = race.checkpoint === ROUTE.length - 1
+    const gate = race.route[race.checkpoint]
+    const atFinish = race.checkpoint === race.route.length - 1
     const passed = atFinish
-      ? previousZ > gate.z && player.z <= gate.z && Math.abs(player.x - gate.x) < 9
+      ? previousZ > gate.z && player.z <= gate.z && Math.abs(player.x - gate.x) < FINISH_HALF_WIDTH
       : dist(player, gate) < 8.6
     if (passed) {
       race.checkpoint++
-      if (race.checkpoint === ROUTE.length) {
+      if (race.checkpoint === race.route.length) {
         race.checkpoint = 0
         if (race.lap < race.laps) race.lap++
         else {
-          race.distance = race.laps * LENGTH
+          race.distance = race.laps * race.length
           race.position = 1 + rivals.filter(car => car.distance >= race.distance).length
           const isBest = !race.best || race.time < race.best
           if (isBest) {
             race.best = race.time
-            try { globalThis.localStorage?.setItem(BEST_KEY, String(race.time)) } catch {}
+            bests.set(course.bestKey, race.time)
+            try { globalThis.localStorage?.setItem(course.bestKey, String(race.time)) } catch {}
           }
           race.phase = 'finished'
           race.result = {position: race.position, time: race.time, best: race.best, isBest}
@@ -463,7 +449,7 @@ export function createDrive(city = {}) {
         }
       }
     }
-    race.distance = routeProgress(race, player)
+    race.distance = course.progress(race, player)
     race.position = 1 + rivals.filter(car => car.distance > race.distance).length
   }
   function update(dt, input = {}, wetness = 0) {

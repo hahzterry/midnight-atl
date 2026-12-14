@@ -67,39 +67,82 @@ export function createEnvironment(scene) {
 }
 
 export function createRain(scene) {
-  const count=720,positions=new Float32Array(count*6),drops=[];
-  for(let i=0;i<count;i++)drops.push([Math.random()*34-17,Math.random()*22,Math.random()*40-20,.33+Math.random()*.35]);
-  const geo=new T.BufferGeometry();const attr=new T.BufferAttribute(positions,3); attr.setUsage(T.DynamicDrawUsage);geo.setAttribute('position',attr);
-  const mat=new T.LineBasicMaterial({color:0xbfd1df,transparent:true,opacity:.26,depthWrite:false});
-  const lines=new T.LineSegments(geo,mat);lines.frustumCulled=false;lines.renderOrder=8;scene.add(lines);
-  return (time,wet,cam)=>{
-    lines.visible=wet>.12;if(!lines.visible)return;
-    const visible=Math.floor(count*wet);geo.setDrawRange(0,visible*2);lines.position.copy(cam.position);
+  const count=1340,positions=new Float32Array(count*6),drops=[];
+  let state=13;
+  function rand(){state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296;}
+  for(let i=0;i<count;i++)drops.push([rand()*36,rand()*16,rand()*36,12+rand()*7,.011+rand()*.016]);
+  const geo=new T.BufferGeometry();
+  const attr=new T.BufferAttribute(positions,3);
+  attr.setUsage(T.DynamicDrawUsage);
+  geo.setAttribute('position',attr);
+  const mat=new T.LineBasicMaterial({color:0xbfd1df,transparent:true,depthWrite:false});
+  const lines=new T.LineSegments(geo,mat);
+  lines.frustumCulled=false;lines.renderOrder=8;scene.add(lines);
+  const wrap=v=>v-36*Math.floor(v/36+.5);
+  return (time,wet,cam,p)=>{
+    lines.visible=wet>.12;
+    if(!lines.visible)return;
+    const visible=Math.floor(count*wet);
+    const cx=cam.position.x,cz=cam.position.z;
+    const gust=1.7*time+Math.sin(time*.79);
     for(let i=0;i<visible;i++){
-      const [x,y,z,l]=drops[i],k=i*6,yy=((y-time*17)%22+22)%22-7;
-      const xx=((x+yy*.13+17)%34+34)%34-17;
-      positions[k]=xx;positions[k+1]=yy;positions[k+2]=z;positions[k+3]=xx+.13*l;positions[k+4]=yy+l;positions[k+5]=z+.04*l;
+      const [x,y,z,speed,exposure]=drops[i],k=i*6;
+      // World-space rain with wind and a short streak from relative velocity.
+      const dx=wrap(x-gust-cx),dz=wrap(z-time*.8-cz);
+      const yy=(y-time*speed)%16;
+      const height=yy<0?yy+16:yy;
+      const trail=exposure*Math.min(1,(dx*dx+dz*dz)*.1);
+      positions[k]=cx+dx;positions[k+1]=height;positions[k+2]=cz+dz;
+      positions[k+3]=positions[k]+(p.vx+1.7)*trail;
+      positions[k+4]=height+speed*trail;
+      positions[k+5]=positions[k+2]+(p.vz+.8)*trail;
     }
-    mat.opacity=.10+.12*wet;attr.needsUpdate=true;
+    geo.setDrawRange(0,visible*2);
+    mat.opacity=.095+.115*wet;
+    attr.needsUpdate=true;
   };
 }
 
-// One mirror camera serves the entire street grid. Noise breaks up the
-// reflected radiance and a grazing-angle term keeps head-on asphalt dark.
+// The first two channels perturb reflection coordinates, blue stores pooling.
+// All octaves wrap at 32 cells, so neither a normal nor a puddle has a seam.
+function asphaltField(){
+  const n=256,bytes=new Uint8Array(n*n*4),noise=randomField(397);
+  for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+    const x=32*i/n,z=32*j/n,k=(i+j*n)*4;
+    bytes[k]=255*noise(4*x,4*z,0);
+    bytes[k+1]=255*(.6*noise(2*x,5*z,11)+.4*noise(3*x,2*z,19));
+    bytes[k+2]=255*(.72*noise(x,z,7)+.28*noise(x*3,z*3,16));
+    bytes[k+3]=255;
+  }
+  const field=new T.DataTexture(bytes,n,n);
+  field.wrapS=field.wrapT=T.RepeatWrapping;
+  field.minFilter=T.LinearMipmapLinearFilter;
+  field.magFilter=T.LinearFilter;
+  field.generateMipmaps=true;field.needsUpdate=true;
+  return field;
+}
+
 export function createRoadMirror(scene,city) {
   const target=new T.Object3D();target.rotation.x=-Math.PI/2;target.position.y=.012;scene.add(target);
   const mirror=T.reflector({target,resolution:.38,bounces:false});
+  const amount=T.uniform(.6),clock=T.uniform(0),field=asphaltField();
   const world=T.positionWorld.xz;
-  const waves=T.sin(world.x.mul(3.4).add(world.y.mul(1.8))).mul(.0007);
-  mirror.uvNode=T.screenUV.flipX().add(T.vec2(waves,waves.mul(.6)));
-  const amount=T.uniform(.6);
+  const base=T.texture(field,world.mul(T.vec2(.027,.012)));
+  const ripple=T.texture(field,world.mul(.081).add(T.vec2(clock,clock.mul(.54))));
+  const grain=base.rg.sub(.5).add(ripple.rg.sub(.5).mul(amount));
+  const pooling=base.b.mul(1.73).sub(.34).clamp(.06,1);
+  const slope=grain.mul(T.vec2(.005,.023)).mul(T.float(1.3).sub(pooling));
+  mirror.uvNode=T.screenUV.flipX().add(slope);
   const fresnel=T.float(1).sub(T.normalView.dot(T.positionViewDirection).abs()).pow(2.1);
-  const noise=T.mx_noise_float(world.mul(T.vec2(.86,.18))).mul(.45).add(.52).clamp(.03,1);
   const material=new T.MeshBasicNodeMaterial({transparent:true,depthWrite:false});
-  material.colorNode=mirror.rgb;material.opacityNode=noise.mul(fresnel.mul(.47).add(.09)).mul(amount);
+  material.colorNode=mirror.rgb;
+  material.opacityNode=pooling.mul(fresnel.mul(.50).add(.1)).mul(amount);
   const b=city.bounds,mesh=new T.Mesh(new T.PlaneGeometry(b.maxX-b.minX,b.maxZ-b.minZ),material);
   mesh.position.set((b.minX+b.maxX)/2,.012,(b.minZ+b.maxZ)/2);mesh.rotation.x=-Math.PI/2;mesh.renderOrder=0;scene.add(mesh);
-  return (wet,on)=>{amount.value=wet;mesh.visible=on&&wet>.15;};
+  return (wet,on,time=0)=>{
+    amount.value=wet;clock.value=time*.017;
+    mesh.visible=on&&wet>.15;
+  };
 }
 
 function lightTexture() {
@@ -116,7 +159,12 @@ export function carLighting(scene) {
   const a=patch(-.72,3.25,1.1,4.7,0xff1c0e,.4,true), b=patch(.72,3.25,1.1,4.7,0xff1c0e,.4,true);
   patch(-.58,-6.5,2.8,11,0xc6ddef,.27,true);patch(.58,-6.5,2.8,11,0xc6ddef,.27,true);
   const head=new T.SpotLight(0xdceaff,105,45,.49,.6,1.4);head.position.set(0,.7,-1.8);head.target.position.set(0,0,-20);rig.add(head,head.target);
-  return p=>{rig.position.set(p.x,0,p.z);rig.rotation.y=p.heading;a.material.opacity=b.material.opacity=.32+.48*p.brake;};
+  return (p,wet)=>{
+    rig.position.set(p.x,0,p.z);
+    rig.rotation.y=p.heading;
+    a.material.opacity=b.material.opacity=(.08+.38*wet)*(.91+1.1*p.brake);
+    a.scale.z=b.scale.z=.57+.7*wet;
+  };
 }
 
 // Ring buffers bound the cost of tyre spray and keep recent rubber on the road.
@@ -124,6 +172,9 @@ export function createTyreEffects(scene) {
   const capacity=96,tracks=320,particles=[],positions=new Float32Array(tracks*18);
   const geo=new T.BufferGeometry();
   const pos=new T.BufferAttribute(positions,3);pos.setUsage(T.DynamicDrawUsage);geo.setAttribute('position',pos);
+  const normals=new Float32Array(positions.length);
+  for(let i=1;i<normals.length;i+=3)normals[i]=1;
+  geo.setAttribute('normal',new T.BufferAttribute(normals,3));
   const rubber=new T.Mesh(geo,new T.MeshBasicMaterial({color:0x06080c,side:T.DoubleSide,transparent:true,opacity:.43,depthWrite:false}));
   rubber.frustumCulled=false;rubber.renderOrder=4;scene.add(rubber);
   const mist=new T.InstancedMesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({

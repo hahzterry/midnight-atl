@@ -1,62 +1,113 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="Take the wheel of an original Japanese sports coupe. Roam rainlit Shinjuku or race two rivals on a midnight street circuit.">
-<meta name="theme-color" content="#0a0b0e">
-<title>Midnight Shift — Tokyo Night Driving</title>
-<link rel="icon" href="./media/mark.svg" type="image/svg+xml">
-<link rel="preload" as="image" href="./media/title.jpg">
-<link rel="stylesheet" href="./style.css">
-<script type="importmap">{"imports":{"three":"./vendor/three.webgpu.js"}}</script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Drive the neon streets of Shinjuku after dark. Choose your car, explore the city or take on two night races.">
+  <meta name="theme-color" content="#090d10">
+  <title>Midnight Shift — Tokyo Night Driving</title>
+  <link rel="icon" href="./media/mark.svg" type="image/svg+xml">
+  <link rel="preload" as="image" href="./media/title.jpg">
+  <link rel="preload" as="image" href="./media/storefronts.jpg" fetchpriority="low">
+  <link rel="preload" as="image" href="./media/upper-facades.jpg" fetchpriority="low">
+  <link rel="stylesheet" href="./style.css">
+  <script type="importmap">{"imports":{"three":"./vendor/three.webgpu.js"}}</script>
+  <link rel="modulepreload" href="./vendor/three.webgpu.js">
+  <link rel="modulepreload" href="./src/game.js" fetchpriority="low">
 </head>
 <body>
 <div id="world" aria-label="Driving view"></div>
 <div id="home">
- <div class="cover" aria-hidden="true"></div><div class="scrim" aria-hidden="true"></div>
- <header class="menu-header">
-   <div class="brand"><img src="./media/mark.svg" alt=""><span>MIDNIGHT<span class="brand-light"> SHIFT</span></span></div>
-   <nav aria-label="Main"><button id="drive-tab" class="nav-tab active" aria-current="page">Drive</button><button id="garage-tab" class="nav-tab">Garage</button></nav>
-   <div class="tools"><button id="sound" class="icon-button" title="Mute audio" aria-label="Mute audio"><i data-icon="volume"></i></button><button id="settings" class="icon-button" title="Settings" aria-label="Settings"><i data-icon="settings"></i></button></div>
- </header>
- <main class="menu-main">
-  <section id="drive-panel" class="title-panel" aria-label="Drive">
-    <p class="eyebrow"><span class="live-line"></span>TOKYO STREET RACING</p>
-    <h1><span>MIDNIGHT</span><span class="red">SHIFT<span class="period">.</span></span></h1>
-    <div class="japanese" lang="ja">ミッドナイト・シフト</div>
-    <fieldset class="modes"><legend>SELECT MODE</legend>
-      <button class="mode selected" data-mode="roam" aria-pressed="true"><i data-icon="route"></i>Free roam</button>
-      <button class="mode" data-mode="race" aria-pressed="false"><i data-icon="flag"></i>Circuit race</button>
-    </fieldset>
-    <button class="launch" id="launch"><span><i data-icon="power"></i><span id="launch-label">START ENGINE</span></span><i data-icon="arrow"></i></button>
-    <p class="launch-status" id="launch-status" role="status"></p>
-  </section>
-  <section id="garage-panel" class="title-panel" aria-label="Garage" hidden>
-    <p class="eyebrow"><span class="live-line"></span>VEHICLE SETUP</p>
-    <h2 class="page-title">GARAGE<span class="red">.</span></h2>
-    <fieldset class="modes trim"><legend>SELECT VEHICLE</legend><button class="mode" data-trim="street">Akari GT</button><button class="mode selected" data-trim="track">Akari GT-R</button></fieldset>
-    <p id="trim-info">Track suspension and quicker shifts.</p>
-    <fieldset class="paint"><legend>PAINT <span id="paint-name">/ GUNMETAL</span></legend><div id="paints"></div></fieldset>
-    <button class="launch" id="garage-done"><span>BACK TO DRIVE</span><i data-icon="arrow"></i></button>
-  </section>
- </main>
- <aside class="car-caption"><span class="car-line"></span><span><small>SELECTED VEHICLE</small><b id="car-caption">AKARI GT-R</b></span></aside>
- <footer class="menu-footer">
-  <div class="readout"><i data-icon="pin"></i><div><small>LOCATION</small><strong>Shinjuku, Tokyo</strong></div></div>
-  <div class="readout"><i data-icon="rain"></i><div><small>WEATHER</small><strong id="menu-weather">Light rain</strong></div></div>
-  <div class="readout"><i data-icon="clock"></i><div><small>LOCAL TIME</small><strong>23:48 JST</strong></div></div>
-  <button id="controls" class="controls-link"><i data-icon="keyboard"></i> Controls</button>
- </footer>
+  <div class="cover" aria-hidden="true"></div>
+  <canvas id="drizzle" aria-hidden="true"></canvas>
+  <div class="scrim" aria-hidden="true"></div>
+  <header class="menu-header">
+    <div class="brand"><img src="./media/mark.svg" alt="">MIDNIGHT SHIFT</div>
+    <nav aria-label="Main">
+      <button id="drive-tab" class="nav-tab active" aria-current="page">Drive</button>
+      <button id="garage-tab" class="nav-tab">Garage</button>
+    </nav>
+    <div class="tools">
+      <button id="sound" class="icon-button" title="Mute audio" aria-label="Mute audio"><i data-icon="volume"></i></button>
+      <button id="settings" class="icon-button" title="Settings" aria-label="Settings"><i data-icon="settings"></i></button>
+    </div>
+  </header>
+  <main class="menu-main">
+    <section id="drive-panel" class="title-panel" aria-label="Drive">
+      <p class="eyebrow"><span class="live-line"></span>TOKYO STREET RACING</p>
+      <h1><span>MIDNIGHT</span><span class="red">SHIFT<span class="period">.</span></span></h1>
+      <div class="japanese" lang="ja">ミッドナイト・シフト</div>
+      <div class="launch-stack">
+        <fieldset class="modes"><legend>SELECT MODE</legend>
+          <button class="mode selected" data-mode="roam" aria-pressed="true"><i data-icon="route"></i>Free roam</button>
+          <button class="mode" data-mode="race" aria-pressed="false"><i data-icon="flag"></i>Circuit race</button>
+        </fieldset>
+        <button id="choose-route" hidden aria-label="Choose circuit">
+          <canvas width="94" height="72" id="route-thumb" aria-hidden="true"></canvas>
+          <span><b id="route-name"></b><small id="route-length"></small></span><i data-icon="chevron"></i>
+        </button>
+        <button class="launch" id="launch"><span><i data-icon="power"></i><span id="launch-label">START ENGINE</span></span><i data-icon="arrow"></i></button>
+        <p class="launch-status" id="launch-status" role="status"></p>
+      </div>
+    </section>
+    <section id="garage-panel" class="title-panel" aria-label="Garage" hidden>
+      <p class="eyebrow"><span class="live-line"></span>VEHICLE SETUP</p>
+      <h2 class="page-title">GARAGE<span class="red">.</span></h2>
+      <fieldset class="modes trim"><legend>SELECT VEHICLE</legend>
+        <button class="mode" data-trim="street">Akari GT</button>
+        <button class="mode selected" data-trim="track">Akari GT-R</button>
+        <button class="mode" data-trim="fastback">Hikari RS</button>
+      </fieldset>
+      <p id="trim-info"></p>
+      <fieldset class="paint"><legend>PAINT <span id="paint-name"></span></legend><div id="paints"></div></fieldset>
+      <button class="launch" id="garage-done"><span>BACK TO DRIVE</span><i data-icon="arrow"></i></button>
+    </section>
+  </main>
+  <aside id="rotate-zone" hidden aria-label="Drag to rotate the vehicle">
+    <p id="preview-status" role="status">Loading vehicle…</p>
+    <div><button id="orbit-left" aria-label="Rotate left">‹</button> DRAG TO ROTATE <button id="orbit-right" aria-label="Rotate right">›</button></div>
+  </aside>
+  <button class="car-caption" id="edit-car" aria-label="Change vehicle">
+    <span class="car-line"></span><span><small>SELECTED VEHICLE</small><b id="car-caption">AKARI GT-R</b></span><i data-icon="chevron"></i>
+  </button>
+  <footer class="menu-footer">
+    <div class="readout"><i data-icon="pin"></i><div><small>LOCATION</small><strong>Shinjuku, Tokyo</strong></div></div>
+    <div class="readout"><i id="weather-icon" data-icon="rain"></i><div><small>WEATHER</small><strong id="menu-weather">Light rain</strong></div></div>
+    <div class="readout"><i data-icon="clock"></i><div><small>LOCAL TIME</small><strong id="menu-clock">23:48 JST</strong></div></div>
+    <button id="controls" class="controls-link" aria-label="Controls"><i data-icon="keyboard"></i> Controls</button>
+  </footer>
 </div>
 <div id="hud" hidden>
- <div class="hud-top"><div class="hud-location"><img src="./media/mark.svg" alt=""><div><small id="hud-mode">FREE ROAM</small><b id="hud-area">Shinjuku</b></div></div><button id="pause" class="icon-button" title="Pause game" aria-label="Pause game"><i data-icon="pause"></i></button></div>
- <div id="objective" hidden><small>SHINJUKU CIRCUIT</small><div id="race-stats"></div><span id="race-next"></span></div>
- <div id="count" aria-live="polite"></div>
- <div class="map-box"><canvas id="minimap" width="384" height="258" aria-label="Road map, player and next checkpoint"></canvas><div class="map-caption"><i data-icon="pin"></i><span id="street">CHŪŌ AVENUE</span></div></div>
- <div class="gauge"><small id="hud-car">AKARI GT-R</small><div><span id="speed">000</span><b>KM/H</b></div><div class="tach"><i id="rpm"></i></div><p><span>GEAR <b id="gear">N</b></span><span id="grip">TRACTION</span></p></div>
- <div id="touch" aria-label="Touch driving controls"><div><button data-input="left" aria-label="Steer left">‹</button><button data-input="right" aria-label="Steer right">›</button></div><div><button data-input="handbrake">DRIFT</button><button data-input="brake">BRK</button><button data-input="throttle">GAS</button></div></div>
+  <div class="hud-top">
+    <div class="hud-location"><img src="./media/mark.svg" alt=""><div><small id="hud-mode">FREE ROAM</small><b id="hud-area">Shinjuku</b></div></div>
+    <div class="hud-tools">
+      <button id="view" class="icon-button" title="Change camera (C)" aria-label="Change camera"><i data-icon="camera"></i></button>
+      <button id="pause" class="icon-button" title="Pause game" aria-label="Pause game"><i data-icon="pause"></i></button>
+    </div>
+  </div>
+  <div id="objective" hidden><div id="race-stats"></div><span id="race-next"></span></div>
+  <div id="direction" hidden><i id="turn-icon"></i><span><b id="turn-distance"></b><small id="turn-advice"></small></span></div>
+  <div id="skill" hidden><small id="skill-title">DRIFT</small><strong id="skill-points"></strong></div>
+  <div id="count" aria-live="polite"></div>
+  <div class="map-box">
+    <canvas id="minimap" width="360" height="360" aria-label="Local streets, traffic and route"></canvas>
+    <div class="map-caption"><i data-icon="pin"></i><span id="street">CHŪŌ AVENUE</span></div>
+  </div>
+  <div class="gauge">
+    <canvas id="rpm" width="420" height="420" aria-hidden="true"></canvas>
+    <div class="speed-digits"><span id="speed">000</span><b>KM/H</b></div>
+    <div class="shift"><span id="gear">1</span></div>
+    <span id="grip">TRACTION</span><small id="hud-car">AKARI GT-R</small>
+  </div>
+  <div id="touch" aria-label="Touch driving controls">
+    <div><button data-input="left" aria-label="Steer left">‹</button><button data-input="right" aria-label="Steer right">›</button></div>
+    <div><button data-input="handbrake">DRIFT</button><button data-input="brake">BRK</button><button data-input="throttle">GAS</button></div>
+  </div>
 </div>
-<dialog id="dialog"><div class="dialog-head"><span class="accent-bar"></span><button class="icon-button close" id="close-dialog" aria-label="Close panel"><i data-icon="close"></i></button></div><div id="dialog-body"></div></dialog>
+<dialog id="dialog" aria-labelledby="dialog-title">
+  <div class="dialog-head"><span class="accent-bar"></span><button class="icon-button close" id="close-dialog" aria-label="Close panel"><i data-icon="close"></i></button></div>
+  <div id="dialog-body"></div>
+</dialog>
 <script type="module" src="./src/ui.js"></script>
-</body></html>
+</body>
+</html>

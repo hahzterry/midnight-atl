@@ -14,6 +14,7 @@ try {
   const page=await browser.newPage({viewport:{width:1280,height:800},deviceScaleFactor:1});
   const errors=[];
   page.on('pageerror',err=>errors.push(err.message));
+  page.on('console',msg=>{if(msg.type()==='error')errors.push(msg.text().slice(0,400));});
   page.on('response',res=>{if(res.status()>=400)errors.push(res.status()+' '+res.url());});
   page.setDefaultTimeout(60000);
   const tested=new URL(base);
@@ -71,7 +72,39 @@ try {
   await page.keyboard.press('Escape');
   await page.getByRole('button',{name:'Main menu'}).click();
   assert.equal(await page.getByRole('button',{name:'Start engine'}).isVisible(),true);
+  // Exercise the second course, both launch paths, and the look-back view.
+  await page.locator('#garage-tab').click();
+  await page.locator('[data-trim=fastback]').click();
+  await page.getByRole('button',{name:'Vermilion',exact:true}).click();
+  await page.locator('#orbit-right').click();
+  await page.locator('#garage-done').click();
+  await page.locator('[data-mode=race]').click();
+  await page.locator('#choose-route').click();
+  await page.getByRole('button',{name:/Neon Switchback/}).click();
+  assert.equal(await page.locator('#route-name').textContent(),'Neon Switchback');
+  await page.locator('#launch').click();
+  await page.locator('#hud').waitFor({state:'visible'});
+  assert.equal(await page.locator('#hud-car').textContent(),'HIKARI RS');
+  assert.equal(await page.locator('#hud-area').textContent(),'Neon Switchback');
+  assert.equal(await page.locator('#turn-advice').textContent(),'LEFT TURN');
+  assert.match(await page.locator('#race-next').textContent(),/GATE 1 \/ 15/);
+  await page.keyboard.down('q');
+  await page.waitForTimeout(230);
+  await page.keyboard.up('q');
+  await page.keyboard.down('w');
+  await page.waitForFunction(()=>+document.getElementById('speed').textContent>=48);
+  await page.keyboard.up('w');
+  await page.keyboard.press('Escape');
+  await page.locator('#choose-in-game').click();
+  await page.getByRole('button',{name:/Shinjuku Circuit/}).click();
+  await page.locator('#hud-area').filter({hasText:'Shinjuku Circuit'}).waitFor();
+  assert.equal(await page.locator('#turn-advice').textContent(),'RIGHT TURN');
+  await page.locator('#pause').click();
+  await page.locator('#toggle-mode').click();
+  await page.locator('#direction').waitFor({state:'hidden'});
+  assert.equal(await page.locator('#hud-mode').textContent(),'FREE ROAM');
   assert.deepEqual(errors,[]);
+  console.log('Passed both race starts, garage, driving, recovery, camera and free-roam checks.');
 } finally {
   await browser.close();
 }

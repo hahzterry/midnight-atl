@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createDrive} from '../src/drive.js'
+import {circuits, createDrive} from '../src/drive.js'
 
 function advance(drive, seconds, input, wetness = 0, hz = 60) {
   for (let frame = 0; frame < Math.round(seconds * hz); frame++) drive.update(1 / hz, input, wetness)
@@ -132,4 +132,77 @@ test('opponents brake for bends, stay within road grip and pull off after finish
   }
   assert.ok(peakCornerAcceleration > 3 && peakCornerAcceleration < 10.8)
   assert.ok(game.rivals.every(car => car.distance >= 2 * game.race.length && car.speed < 0.1))
+  const [one, two] = game.rivals
+  assert.ok(Math.hypot(one.x - two.x, one.z - two.z) > 5)
+})
+
+
+test('Neon Switchback alternates turns, completes in heavy rain, and preserves separate bests', () => {
+  const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  const historic = 'midnight-shift/shinjuku-circuit/v1'
+  const records = new Map([[historic, '87.25']])
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true, value: {getItem: key => records.get(key), setItem: (key, time) => records.set(key, time)},
+  })
+  try {
+    const game = createDrive()
+    game.setTuning('fastback')
+    game.startRace('neon')
+    assert.equal(game.race.name, 'Neon Switchback')
+    assert.equal(game.race.best, null)
+    assert.equal(game.race.length, circuits.find(c => c.id === 'neon').length)
+    const passed = new Set()
+    let maxBrake = 0, left = 0, right = 0
+    for (let i = 0; i < 120 * 60 && !game.race.result; i++) {
+      passed.add(game.race.checkpoint)
+      game.update(1 / 60, raceDriver(game), 1)
+      for (const rival of game.rivals) {
+        maxBrake = Math.max(maxBrake, rival.brake)
+        left = Math.min(left, rival.steer)
+        right = Math.max(right, rival.steer)
+      }
+    }
+    assert.equal(passed.size, game.race.route.length)
+    assert.equal(game.race.phase, 'finished')
+    assert.equal(game.race.lap, 1)
+    assert.ok(left < -0.2 && right > 0.2 && maxBrake > 0.5)
+    const record = game.race.result.time
+    assert.equal(game.race.result.isBest, true)
+    game.startRace()
+    assert.equal(game.race.id, 'shinjuku')
+    assert.equal(game.race.best, 87.25)
+    assert.equal(records.get(historic), '87.25')
+    const newSession = createDrive()
+    newSession.startRace('neon')
+    assert.equal(newSession.race.best, record)
+  } finally {
+    if (storage) Object.defineProperty(globalThis, 'localStorage', storage)
+    else delete globalThis.localStorage
+  }
+})
+
+test('a retry keeps grid slots clear of traffic through countdown', () => {
+  const city = {traffic: [{x: 3, z: 12, heading: Math.PI, speed: 8}]}
+  const game = createDrive(city)
+  game.startRace('neon')
+  game.resetCar()
+  for (const car of [game.player, ...game.rivals]) assert.ok(Math.abs(car.x - 3) > 2.2)
+  advance(game, 3, {})
+  assert.equal(game.race.phase, 'racing')
+})
+
+test('the fastback and both coupe trims recover from a wet handbrake slide', () => {
+  const speeds = []
+  for (const trim of ['street', 'fastback', 'track']) {
+    const game = createDrive()
+    game.setTuning(trim)
+    advance(game, 4, {throttle: 1}, 0.35)
+    speeds.push(game.player.kmh)
+    advance(game, 2 / 3, {handbrake: true, steer: 0.72}, 0.5)
+    assert.ok(game.player.slip > 0.7)
+    advance(game, 5 / 3, {}, 0.5)
+    assert.ok(game.player.slip < 0.03 && Math.abs(game.player.yawRate) < 0.05)
+    assert.ok(game.player.kmh > 65)
+  }
+  assert.ok(speeds[0] < speeds[1] && speeds[1] < speeds[2])
 })
