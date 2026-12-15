@@ -1,3 +1,4 @@
+import {raceDriver} from './driver.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {circuits, createDrive} from '../src/drive.js'
@@ -52,22 +53,6 @@ test('front bumper resolves solid walls and traffic', () => {
     assert.ok(game.player.z > -16 && game.player.kmh < 4 && game.player.impactCount >= 1)
   }
 })
-
-// Follow the checkpoints through the public input API including a wet two-lap event.
-function raceDriver(game) {
-  const race = game.race, p = game.player
-  const gate = race.route[race.checkpoint], count = race.route.length
-  const previous = race.route[(race.checkpoint + count - 1) % count]
-  const next = race.route[(race.checkpoint + 1) % count]
-  const bearing = Math.atan2(p.x - gate.x, p.z - gate.z) - p.heading
-  const angle = Math.atan2(Math.sin(bearing), Math.cos(bearing))
-  const distance = Math.hypot(gate.x - p.x, gate.z - p.z)
-  const straight = (gate.x - previous.x) * (next.z - gate.z) === (gate.z - previous.z) * (next.x - gate.x)
-  const target = Math.max(4, Math.min(18, 17 / (1 + 1.3 * Math.abs(angle)),
-    straight ? 22 : Math.sqrt(30 + Math.max(0, distance - 10) * 8)))
-  return {throttle: p.speed < target ? 0.56 : 0, brake: p.speed > target + 0.4 ? 0.5 : 0,
-    steer: Math.max(-1, Math.min(1, -angle * 2.3 - p.yawRate * 0.7))}
-}
 
 test('two AI drivers, two timed laps, finish result, retry, and free roam', () => {
   const game = createDrive()
@@ -205,4 +190,110 @@ test('the fastback and both coupe trims recover from a wet handbrake slide', () 
     assert.ok(game.player.kmh > 65)
   }
   assert.ok(speeds[0] < speeds[1] && speeds[1] < speeds[2])
+})
+
+test('the four tyres carry the car through acceleration, brake dive and a right turn', () => {
+  const game = createDrive(), p = game.player
+  const checkLoads = () => {
+    assert.ok(p.wheelLoads.every(load => load > 0))
+    assert.ok(Math.abs(p.wheelLoads.reduce((sum, load) => sum + load, 0) - 1420 * 9.81) < 1e-6)
+    assert.ok(p.wheelTravel.every(travel => Math.abs(travel) <= 0.105))
+  }
+  checkLoads()
+  advance(game, 1.5, {throttle: 1})
+  checkLoads()
+  assert.ok(p.wheelLoads[2] > p.wheelLoads[0])
+  assert.ok(p.wheelTravel[0] < 0 && p.wheelTravel[2] > 0)
+  advance(game, 0.5, {brake: 1})
+  checkLoads()
+  assert.ok(p.wheelLoads[0] > p.wheelLoads[2] * 2)
+  assert.ok(p.wheelTravel[0] > 0 && p.wheelTravel[2] < 0)
+  game.resetCar()
+  p.vz = -18
+  advance(game, 0.8, {steer: 0.65})
+  checkLoads()
+  assert.ok(p.wheelLoads[0] > p.wheelLoads[1] && p.wheelLoads[2] > p.wheelLoads[3])
+  assert.ok(p.wheelTravel[0] > 0 && p.wheelTravel[1] < 0)
+  assert.ok(p.wheelAngles[1] > p.wheelAngles[0] && p.wheelAngles[0] > 0)
+  assert.ok(p.wheelSpins[0] > p.wheelSpins[1])
+  const before = [...p.wheelSpins]
+  advance(game, 0.25, {handbrake: true})
+  assert.ok(p.wheelSpins[0] > before[0])
+  assert.deepEqual(p.wheelSpins.slice(2), before.slice(2))
+})
+
+test('wet roads increase stopping distance and turning uses part of the traction budget', () => {
+  const stop = wet => {
+    const game = createDrive(), p = game.player
+    p.vz = -100 / 3.6
+    const start = p.z
+    for (let i = 0; i < 600 && (!i || p.kmh > 0.25); i++)
+      game.update(1 / 120, {throttle: 1, brake: 1}, wet)
+    assert.ok(p.kmh < 0.25 && p.gear > 0)
+    return start - p.z
+  }
+  const dry = stop(0), damp = stop(0.35), rain = stop(1)
+  assert.ok(dry > 30 && dry < 39 && dry < damp && damp < rain && rain > dry * 1.2)
+  const powered = (steer, wet) => {
+    const game = createDrive()
+    game.player.vz = -20
+    advance(game, 0.8, {throttle: 1, steer}, wet)
+    return game.player
+  }
+  const straight = powered(0, 0), turn = powered(1, 0), wetTurn = powered(1, 1)
+  assert.ok(turn.kmh < straight.kmh - 3)
+  assert.ok(wetTurn.x < turn.x && wetTurn.slip > turn.slip)
+})
+
+test('wet launch stays straight and steering, slide and recovery agree at 30 and 120 Hz', () => {
+  const sequence = hz => {
+    const game = createDrive()
+    game.setTuning('fastback')
+    const p = game.player, start = p.x
+    advance(game, 6, {throttle: 1}, 1, hz)
+    assert.ok(Math.abs(p.x - start) < 0.001)
+    advance(game, 0.5, {steer: 0.6, handbrake: true}, 1, hz)
+    advance(game, 0.4, {steer: -0.2}, 1, hz)
+    advance(game, 2, {}, 1, hz)
+    return p
+  }
+  assert.deepEqual(sequence(30), sequence(120))
+})
+
+test('a glancing impact turns the nose away, preserves forward momentum and reports current speed', () => {
+  const game = createDrive({colliders: [{minX: 4, maxX: 5, minZ: -100, maxZ: 100}]})
+  const p = game.player
+  Object.assign(p, {heading: -0.3, vx: 6, vz: -19})
+  game.update(1 / 120)
+  assert.equal(p.impactCount, 1)
+  assert.ok(p.yawRate < 0 && p.speed > 14)
+  assert.equal(p.kmh, Math.hypot(p.vx, p.vz) * 3.6)
+  advance(game, 1, {})
+  assert.ok(p.x < 3.1 && Math.abs(p.yawRate) < 0.05 && p.speed > 12)
+})
+
+test('map travel uses a clear nearby spot in free roam and never interrupts a race', () => {
+  const city = {
+    bounds: {minX: -100, maxX: 100, minZ: -100, maxZ: 100},
+    traffic: [{x: 30, z: 0}], colliders: [],
+  }
+  const game = createDrive(city), p = game.player
+  advance(game, 1, {throttle: 1})
+  assert.equal(game.travelTo(30, 0, Math.PI / 2), true)
+  assert.ok(Math.abs(p.x - 30) >= 5 && Math.abs(p.z) < 1e-6)
+  assert.equal(p.heading, Math.PI / 2)
+  assert.equal(p.kmh, 0)
+  const destination = p.x
+  city.colliders.push({minX: -80, maxX: -40, minZ: -80, maxZ: -40})
+  assert.equal(game.travelTo(-60, -60), false)
+  assert.equal(game.travelTo(500, 500), false)
+  assert.equal(game.travelTo(NaN, 0), false)
+  assert.equal(p.x, destination)
+  game.startRace()
+  const grid = p.z
+  assert.equal(game.travelTo(0, 0), false)
+  assert.equal(p.z, grid)
+  advance(game, 3, {})
+  assert.equal(game.travelTo(0, 0), false)
+  assert.equal(p.z, grid)
 })

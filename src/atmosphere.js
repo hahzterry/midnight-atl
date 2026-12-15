@@ -124,19 +124,22 @@ function asphaltField(){
 
 export function createRoadMirror(scene,city) {
   const target=new T.Object3D();target.rotation.x=-Math.PI/2;target.position.y=.012;scene.add(target);
-  const mirror=T.reflector({target,resolution:.38,bounces:false});
+  const mirror=T.reflector({target,resolution:.43,bounces:false});
   const amount=T.uniform(.6),clock=T.uniform(0),field=asphaltField();
   const world=T.positionWorld.xz;
   const base=T.texture(field,world.mul(T.vec2(.027,.012)));
   const ripple=T.texture(field,world.mul(.081).add(T.vec2(clock,clock.mul(.54))));
   const grain=base.rg.sub(.5).add(ripple.rg.sub(.5).mul(amount));
   const pooling=base.b.mul(1.73).sub(.34).clamp(.06,1);
-  const slope=grain.mul(T.vec2(.005,.023)).mul(T.float(1.3).sub(pooling));
+  const grit=T.texture(field,world.mul(.38));
+  const slope=grain.mul(T.vec2(.005,.017)).add(grit.rg.sub(.5).mul(T.vec2(.004,.024)))
+    .mul(T.float(1.12).sub(pooling.mul(.82)));
   mirror.uvNode=T.screenUV.flipX().add(slope);
   const fresnel=T.float(1).sub(T.normalView.dot(T.positionViewDirection).abs()).pow(2.1);
   const material=new T.MeshBasicNodeMaterial({transparent:true,depthWrite:false});
   material.colorNode=mirror.rgb;
-  material.opacityNode=pooling.mul(fresnel.mul(.50).add(.1)).mul(amount);
+  material.opacityNode=pooling.mul(.79).add(.19).mul(grit.b.mul(.6).add(.7))
+    .mul(fresnel.mul(.69).add(.125)).mul(amount).clamp(0,.91);
   const b=city.bounds,mesh=new T.Mesh(new T.PlaneGeometry(b.maxX-b.minX,b.maxZ-b.minZ),material);
   mesh.position.set((b.minX+b.maxX)/2,.012,(b.minZ+b.maxZ)/2);mesh.rotation.x=-Math.PI/2;mesh.renderOrder=0;scene.add(mesh);
   return (wet,on,time=0)=>{
@@ -155,7 +158,7 @@ export function carLighting(scene) {
     const m=new T.Mesh(new T.PlaneGeometry(w,d),new T.MeshBasicMaterial({map:tex,color,transparent:true,opacity,depthWrite:false,blending:additive?T.AdditiveBlending:T.NormalBlending}));
     m.rotation.x=-Math.PI/2;m.position.set(x,.047,z);m.renderOrder=3;rig.add(m);return m;
   };
-  patch(0,.05,2.8,5.7,0x000000,.9,false);
+  patch(0,.05,2.8,5.7,0x000000,.39,false);
   const a=patch(-.72,3.25,1.1,4.7,0xff1c0e,.4,true), b=patch(.72,3.25,1.1,4.7,0xff1c0e,.4,true);
   patch(-.58,-6.5,2.8,11,0xc6ddef,.27,true);patch(.58,-6.5,2.8,11,0xc6ddef,.27,true);
   const head=new T.SpotLight(0xdceaff,105,45,.49,.6,1.4);head.position.set(0,.7,-1.8);head.target.position.set(0,0,-20);rig.add(head,head.target);

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { seededRandom, glowMap } from './city-textures.js';
 
-const rng=seededRandom(9471);
+let rng;
 const pick=a=>a[Math.floor(rng()*a.length)];
 const dummy=new THREE.Object3D();
 const black=0x151b23, rubber=0x212331, steel=0x737b81;
@@ -181,6 +181,7 @@ function commuterTrain() {
 }
 
 export function createCityLife(group,walkerSites) {
+  rng=seededRandom(9471);
   const routes=[
     [[0,120],[0,-240],[-72,-240],[-72,120]],
     [[0,-240],[0,120],[72,120],[72,-240]],
@@ -189,7 +190,17 @@ export function createCityLife(group,walkerSites) {
     [[144,-240],[-72,-240],[-72,-24],[144,-24]],
     [[144,120],[144,-168],[0,-168],[0,120]]
   ].map(p=>smoothPath(p,3.15));
-  const n=24,traffic=[];
+  const outerRoutes=[
+    [[216,-384],[216,264],[288,264],[288,-384]],
+    [[288,-312],[288,120],[144,120],[144,-312]],
+    [[-288,192],[-288,-384],[-216,-384],[-216,192]],
+    [[-216,-312],[-216,264],[-144,264],[-144,-312]],
+    [[288,-384],[-288,-384],[-288,-312],[288,-312]],
+    [[-288,264],[288,264],[288,192],[-288,192]],
+    [[72,-384],[72,-240],[-144,-240],[-144,-384]],
+    [[-72,264],[-72,120],[144,120],[144,264]]
+  ].map(p=>smoothPath(p,3.15));
+  const n=48,traffic=[];
   const wash=glowMap();
   const groundLight=new THREE.PlaneGeometry(1,1);
   groundLight.rotateX(-Math.PI/2);
@@ -213,13 +224,17 @@ export function createCityLife(group,walkerSites) {
   const eMat=new THREE.MeshBasicMaterial({vertexColors:true,toneMapped:false,side:THREE.DoubleSide});
   const carGroups=[0,1,2].map(type=>makeCar(type).map((g,i)=>instances(group,g,[bMat,gMat,eMat][i],n/3)));
   for(let i=0;i<n;i++) {
-    const type=i%3, idx=Math.floor(i/3),route=routes[i%routes.length];
+    const type=i%3, idx=Math.floor(i/3);
+    const route=i<24?routes[i%routes.length]:outerRoutes[i%outerRoutes.length];
     const colour=type===2?pick([0x5c8270,0x879697,0x74694b,0x405465]):
       pick([0xb3bcc5,0x8e4047,0x758ca2,0x475262,0xb4a398,0x444553,0xada8a0]);
-    carGroups[type][0].setColorAt(idx,new THREE.Color(colour));
+    const paint=new THREE.Color(colour);
     // Stagger vehicles to keep sight lines clear on the starting grid.
-    const distance=(Math.floor(i/routes.length)*.25 + [.157,.134,.08,.06,.438,.433][i%6])*route.length;
-    traffic.push({type,idx,route,distance,cruise:6+rng()*4.4,speed:0,x:0,z:0,heading:0,radius:type===1?1.55:1.39});
+    const fraction=i<24
+      ? Math.floor(i/routes.length)*.25 + [.157,.134,.08,.06,.438,.433][i%6]
+      : Math.floor((i-24)/outerRoutes.length)/3 + [.02,.04,.104,.215,.128,.163,.081,.114][i%8];
+    const distance=fraction*route.length;
+    traffic.push({type,idx,paint,route,distance,cruise:6+rng()*4.4,speed:0,x:0,z:0,heading:0,radius:type===1?1.55:1.39});
   }
   const pedMat=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
   const pedestrians=walkerSites.map(site=>({...site,seed:rng()*15,rate:.45+rng()*.45,scale:.87+rng()*.17,
@@ -259,14 +274,19 @@ export function createCityLife(group,walkerSites) {
     dummy.scale.set(w,mesh===lens?d:1,mesh===lens?1:d);
     dummy.updateMatrix();mesh.setMatrixAt(index,dummy.matrix);
   };
+  const carSlots=carGroups.map(()=>new Int32Array(n/3).fill(-1));
+  const visibleCars=[0,0,0];
   function update(dt,time,player,wet=1) {
-    const trainX=(time*9.6+202)%448-219;
+    const trainX=(time*9.6+364)%800-381;
+    train.visible=!player||(trainX-18-player.x)**2+(-24-player.z)**2<265**2;
+    visibleCars.fill(0);
     for(let n=0;n<4;n++)set(train,n,trainX-n*11.75,8.81,-24,0,-Math.PI/2,0);
     train.instanceMatrix.needsUpdate=true;
     for(const car of traffic) {
       const {route}=car;
       let desired=player?targetSpeed(car,player):car.cruise;
-      for(const other of traffic)if(other!==car && desired>0)desired=Math.min(desired,targetSpeed(car,other));
+      for(const other of traffic)if(other!==car && desired>0&&Math.abs(other.x-car.x)<23&&Math.abs(other.z-car.z)<23)
+        desired=Math.min(desired,targetSpeed(car,other));
       car.speed=dt===0?car.cruise:THREE.MathUtils.clamp(desired,car.speed-8*dt,car.speed+2.1*dt);
       const next=car.distance=(car.distance+dt*car.speed)%route.length;
       let i=0;while(i<route.path.length-1 && route.cum[i+1]<next)i++;
@@ -274,11 +294,20 @@ export function createCityLife(group,walkerSites) {
       const t=(next-route.cum[i])/(route.cum[i+1]-route.cum[i]);
       car.x=a.x+(b.x-a.x)*t;car.z=a.y+(b.y-a.y)*t;
       car.heading=Math.atan2(a.x-b.x,a.y-b.y);
-      for(const m of carGroups[car.type])set(m,car.idx,car.x,0,car.z,0,car.heading,0);
+      // Simulate the entire network, but submit only the nearby models. Keep
+      // materials and instance counts stable when crossing neighbourhoods.
+      if(player&&(car.x-player.x)**2+(car.z-player.z)**2>200**2)continue;
+      const models=carGroups[car.type],slot=visibleCars[car.type]++;
+      if(carSlots[car.type][slot]!==car.idx){
+        carSlots[car.type][slot]=car.idx;
+        models[0].setColorAt(slot,car.paint);
+        models[0].instanceColor.needsUpdate=true;
+      }
+      for(const m of models)set(m,slot,car.x,0,car.z,0,car.heading,0);
     }
     let lit=0;
     for(const car of traffic) {
-      if(player&&Math.hypot(car.x-player.x,car.z-player.z)>115)continue;
+      if(player&&(car.x-player.x)**2+(car.z-player.z)**2>115**2)continue;
       const len=car.type===1?2.43:2.16;
       lightAt(shadows,lit,car,0,.038,0,4.8,8.7);
       lightAt(pools,lit*2,car,0,.041,-4.2,4.4,9.6);
@@ -293,7 +322,10 @@ export function createCityLife(group,walkerSites) {
     halo.opacity=.32+wet*.39;
     shadows.count=lit;pools.count=lit*2;lens.count=lit*4;
     for(const mesh of [shadows,pools,lens])mesh.instanceMatrix.needsUpdate=true;
-    for(const g of carGroups)for(const m of g)m.instanceMatrix.needsUpdate=true;
+    for(let i=0;i<carGroups.length;i++)for(const m of carGroups[i]){
+      m.count=visibleCars[i];
+      m.instanceMatrix.needsUpdate=true;
+    }
     let people=0,covers=0,recolour=false,coverChanged=false;
     for(let index=0;index<pedestrians.length;index++){
       const p=pedestrians[index];

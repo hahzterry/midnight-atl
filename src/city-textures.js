@@ -38,20 +38,39 @@ function gradient(c, colors, x,y,w,h) {
 export function asphaltMaps() {
   const c=canvas(512,512), rough=canvas(512,512);
   const im=c.createImageData(512,512), r=rough.createImageData(512,512), rng=seededRandom(2516);
+  const gravel=new Float32Array(512*512);
+  const normals=canvas(512,512), nm=normals.createImageData(512,512);
   // Periodic low-frequency puddle shapes underneath high-frequency aggregate.
   for(let y=0;y<512;y++) for(let x=0;x<512;x++) {
     const p=(y*512+x)*4;
     const a=x*Math.PI/256, b=y*Math.PI/256;
     const water=Math.sin(a*2+Math.sin(b)*1.7)*.23+Math.sin(b*3+Math.cos(a*3))*.22+Math.cos(a+b*2)*.15;
-    const n=rng(), stone=(n-.5)*15 + (n>.984?19:0), v=48+water*10+stone;
+    const n=rng(), stone=(n-.5)*25 + (n>.988?24:0);
+    const seam=Math.exp(-Math.abs(x-246-1.9*Math.sin(b*12)-Math.sin(44*b))*.84);
+    const rut=Math.pow(Math.abs(Math.sin(a*2)),12);
+    const v=36+water*13+stone-rut*4-seam*17;
+    gravel[p>>2]=(n-.5)*(1+water*.6)+.2*rut-seam*.65;
     im.data[p]=v*.88; im.data[p+1]=v*.94; im.data[p+2]=v*1.12; im.data[p+3]=255;
-    const g=THREE.MathUtils.clamp(96+water*135+n*46,22,218);
+    const g=THREE.MathUtils.clamp(116+water*172+n*69-rut*42,18,244);
     r.data[p]=r.data[p+1]=r.data[p+2]=g; r.data[p+3]=255;
   }
+  // Wrapped height gradients keep the road continuous under the moving lights.
+  const height=(x,y)=>gravel[(x&511)+((y&511)<<9)];
+  for(let y=0;y<512;y++)for(let x=0;x<512;x++){
+    const k=(y*512+x)*4;
+    const dx=height(x-1,y)-height(x+1,y),dy=height(x,y+1)-height(x,y-1);
+    const scale=127/Math.sqrt(1+dx*dx+dy*dy);
+    nm.data[k]=128+dx*scale; nm.data[k+1]=128+dy*scale;
+    nm.data[k+2]=128+scale;nm.data[k+3]=255;
+  }
+  normals.putImageData(nm,0,0);
   c.putImageData(im,0,0); rough.putImageData(r,0,0);
   const color=texture(c,true), roughness=texture(rough,true);
   roughness.colorSpace=THREE.NoColorSpace;
-  return {color,roughness};
+  const normal=texture(normals,true);
+  normal.colorSpace=THREE.NoColorSpace;
+  normal.anisotropy=roughness.anisotropy=2;
+  return {color,roughness,normal};
 }
 
 export function facadeMaps() {

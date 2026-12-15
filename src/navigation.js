@@ -102,12 +102,20 @@ export function drawCircuit(canvas, route) {
 // and the cropped area surrounding the driver change as the camera turns.
 function streetPlan(city) {
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 1280;
+  const b=city.bounds;
+  const padding=48;
+  const x=b.minX-padding,z=b.minZ-padding;
+  const width=b.maxX-b.minX+2*padding,height=b.maxZ-b.minZ+2*padding;
+  canvas.width=2*width;
+  canvas.height=2*height;
   const ctx = canvas.getContext('2d');
-  ctx.translate(640, 640);
   ctx.scale(2, 2);
+  ctx.translate(-x,-z);
+  ctx.fillStyle='#19506a';
+  for(const water of city.water||[])ctx.fillRect(water.minX,water.minZ,water.maxX-water.minX,water.maxZ-water.minZ);
   ctx.fillStyle = '#202932';
   for (const b of city.colliders) {
+    if (city.water?.includes(b)) continue;
     if (b.maxX-b.minX < 3 || b.maxZ-b.minZ < 3) continue;
     ctx.fillRect(b.minX, b.minZ, b.maxX-b.minX, b.maxZ-b.minZ);
   }
@@ -116,7 +124,54 @@ function streetPlan(city) {
       strokeRoute(ctx,[{x:x1,z:z1},{x:x2,z:z2}],color,(x1===0 && x2===0 ? 14 : 9) + edge);
     }
   }
-  return canvas;
+  return {canvas,x,z,width,height};
+}
+
+export const destinations=[
+  {name:'Shinjuku Station',x:3,z:38,heading:0},
+  {name:'Eastern Canal',x:242,z:-165,heading:-Math.PI/2},
+  {name:'West Wheel',x:-201,z:51,heading:Math.PI/2},
+  {name:'Radio Tower',x:3,z:-277,heading:0}
+];
+
+export function district({x,z}) {
+  if(x>191)return 'Eastern Canal';
+  if(x<-190)return 'West Park';
+  if(z<-226)return 'Tower District';
+  if(z>146)return 'South Loop';
+  if(x<-40)return 'Nishi-Shinjuku';
+  if(x>40)return 'Higashi-Shinjuku';
+  return z<-130?'North Shinjuku':'Shinjuku';
+}
+
+export function drawAtlas(canvas,city,drive){
+  const ctx=canvas.getContext('2d');
+  const map=streetPlan(city);
+  const scale=Math.min(canvas.width/map.width,canvas.height/map.height);
+  const tx=(canvas.width-map.width*scale)/2-map.x*scale;
+  const ty=(canvas.height-map.height*scale)/2-map.z*scale;
+  ctx.fillStyle='#0d151e';ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.save();
+  ctx.translate(tx,ty);
+  ctx.scale(scale,scale);
+  ctx.drawImage(map.canvas,map.x,map.z,map.width,map.height);
+  if(drive.race.phase==='roam'){
+    ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 26px Arial';
+    destinations.forEach(({x,z},i)=>{
+      dot(ctx,x,z,20,'#f0e9da');
+      dot(ctx,x,z,18,'#b12c22');
+      ctx.fillStyle='#fff';ctx.fillText(i+1,x,z+1);
+    });
+  }else{
+    strokeRoute(ctx,drive.race.route,'#fc5341',6,true);
+    const g=drive.race.route[drive.race.checkpoint];
+    dot(ctx,g.x,g.z,10,'white');
+  }
+  const p=drive.player;
+  ctx.translate(p.x,p.z);ctx.rotate(-p.heading);
+  ctx.beginPath();ctx.moveTo(0,-21);ctx.lineTo(14,14);ctx.lineTo(0,9);ctx.lineTo(-14,14);ctx.closePath();
+  ctx.lineWidth=3;ctx.strokeStyle='#112233';ctx.stroke();ctx.fillStyle='#80eeff';ctx.fill();
+  ctx.restore();
 }
 
 export function createMinimap(canvas) {
@@ -133,7 +188,7 @@ export function createMinimap(canvas) {
     ctx.rotate(player.heading);
     ctx.scale(scale,scale);
     ctx.translate(-player.x,-player.z);
-    ctx.drawImage(streets,-320,-320,640,640);
+    ctx.drawImage(streets.canvas,streets.x,streets.z,streets.width,streets.height);
     for (const v of city.traffic) dot(ctx,v.x,v.z,2.3,'#bec8d4');
     if (race.phase !== 'roam') {
       const {route, checkpoint} = race;

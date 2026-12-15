@@ -2,25 +2,43 @@ import * as THREE from 'three';
 import { seededRandom, asphaltMaps, facadeMaps, signs, glowMap, stores } from './city-textures.js';
 import { createCityLife } from './city-life.js';
 import { bladeAtlas, marqueeAtlas, paintMap, roadAtlas, lanternMap } from './city-details.js';
+import { createWaterfront, createWheel, pavementMap } from './city-districts.js';
 
-const xs=[-144,-72,0,72,144], zs=[-240,-168,-96,-24,48,120];
+const xs=[-288,-216,-144,-72,0,72,144,216,288];
+const zs=[-384,-312,-240,-168,-96,-24,48,120,192,264];
 const half=(x)=>x===0?12:8;
-const bounds={minX:-152,maxX:152,minZ:-248,maxZ:128};
-const rng=seededRandom(7685);
+const bounds={minX:xs[0]-8,maxX:xs.at(-1)+8,minZ:zs[0]-8,maxZ:zs.at(-1)+8};
+let rng;
 const between=(a,b)=>a+(b-a)*rng();
 const pick=(a)=>a[Math.floor(rng()*a.length)];
 const clamp=THREE.MathUtils.clamp;
 const rgb=new THREE.Color();
 
 class Batch {
-  constructor(material) {
+  constructor(material,range=Infinity) {
+    this.radiusSq=(range+17)**2;
+    this.cells=new Map();
+    this.spatial=Number.isFinite(range);
     this.mat=material; this.positions=[]; this.uvs=[]; this.indices=[]; this.colors=[];
   }
   quad(a,b,c,d,uv=[0,0,1,1],color=0xffffff,shade=1) {
     const n=this.positions.length/3;
     this.positions.push(...a,...b,...c,...d);
     this.uvs.push(uv[0],uv[1],uv[2],uv[1],uv[2],uv[3],uv[0],uv[3]);
-    this.indices.push(n,n+1,n+2,n,n+2,n+3);
+    const list=this.indices;
+    list.push(n,n+1,n+2,n,n+2,n+3);
+    // Group individual faces into 24 m cells while the coordinates are still
+    // available. Long spans and landmark silhouettes are appended last.
+    if(this.spatial){
+      const x=Math.floor((a[0]+c[0])/48),z=Math.floor((a[2]+c[2])/48);
+      const key=x*128+z;
+      let cell=this.cells.get(key);
+      if(!cell){
+        cell={x:x*24+12,z:z*24+12,offsets:[]};
+        this.cells.set(key,cell);
+      }
+      cell.offsets.push(list.length-6);
+    }
     rgb.set(color);
     for(let i=0;i<4;i++) this.colors.push(rgb.r*shade,rgb.g*shade,rgb.b*shade);
   }
@@ -35,7 +53,55 @@ class Batch {
     g.computeBoundingSphere();
     const mesh=new THREE.Mesh(g,this.mat);
     group.add(mesh);
-    this.positions=this.indices=this.uvs=this.colors=null;
+    if(this.cells.size){
+      // Compact only indices on a cell boundary. Vertices stay GPU-resident and
+      // each material stays a single draw across the entire city.
+      const source=g.index.array,indices=new source.constructor(source.length);
+      const cells=[...this.cells.values()];
+      const radiusSq=this.radiusSq;
+      let out=0;
+      for(const c of cells){
+        c.start=out;
+        for(const offset of c.offsets){
+          for(let i=0;i<6;i++)indices[out++]=source[offset+i];
+        }
+        c.end=out;c.offsets=null;
+        c.indices=indices.subarray(c.start,c.end);
+      }
+      // Long spans and landmarks form a static suffix at construction.
+      // Place them first in the draw buffer, before the changing district.
+      const permanent=source.length-out;
+      // Bound each upload by nearby streets. A 64 m tile centre is within
+      // 32√2 m of every selection point in that tile, including on its edges.
+      const paddedRadiusSq=(Math.sqrt(radiusSq)+32*Math.SQRT2)**2;
+      let capacity=permanent;
+      const lower=v=>Math.floor(v/64)*64,upper=v=>Math.ceil(v/64)*64;
+      for(let x=lower(bounds.minX);x<=upper(bounds.maxX);x+=64)
+      for(let z=lower(bounds.minZ);z<=upper(bounds.maxZ);z+=64){
+        let count=permanent;
+        for(const c of cells)if((x-c.x)**2+(z-c.z)**2<=paddedRadiusSq)count+=c.indices.length;
+        capacity=Math.max(capacity,count);
+      }
+      const visible=new source.constructor(capacity);
+      visible.set(source.subarray(out));
+      g.setIndex(new THREE.BufferAttribute(visible,1));
+      this.select=(x,z)=>{
+        // The WebGPU backend promotes Uint16 index buffers to Uint32 at
+        // upload. Always retrieve the live array after that first render.
+        const target=g.index.array;
+        let count=permanent;
+        for(const c of cells)if((x-c.x)**2+(z-c.z)**2<radiusSq){
+          target.set(c.indices,count);
+          count+=c.indices.length;
+        }
+        mesh.visible=count>0;
+        g.setDrawRange(0,count);
+        // Three's bundled WebGPU backend passes byte lengths as element
+        // counts for ranged writes. Use one full write per district change.
+        g.index.needsUpdate=true;
+      };
+    }
+    this.cells=this.positions=this.indices=this.uvs=this.colors=null;
     return mesh;
   }
 }
@@ -66,25 +132,34 @@ function beam(batch,ax,ay,az,bx,by,bz,r,col) {
 }
 
 export function createCity(scene) {
+  rng=seededRandom(7685);
   const group=new THREE.Group(); group.name='Night city'; scene.add(group);
   const make=(p={})=>new THREE.MeshBasicMaterial({vertexColors:true,...p});
-  const solid=new Batch(make()), bright=new Batch(make({toneMapped:false})),
-    facades=facadeMaps().map(map=>new Batch(make({map})));
+  const solid=new Batch(make({color:0xbfc9d3}),143), bright=new Batch(make({toneMapped:false}),204);
+  const pavement=new Batch(make({map:pavementMap()}),138);
+  // Variants sharing elevation photography also share a draw call.
+  const facadeBatches=new Map();
+  const facades=facadeMaps().map(map=>{
+    if(!facadeBatches.has(map))facadeBatches.set(map,new Batch(make({map})));
+    return facadeBatches.get(map);
+  });
   const atlases={...signs(),blade:bladeAtlas(),marquee:marqueeAtlas()}, panels={};
   const decals=roadAtlas();
-  const paintBatch=new Batch(make({map:paintMap()}));
-  const roadDetails=new Batch(make({map:decals.map,transparent:true,depthWrite:false,alphaTest:.18}));
-  const lanterns=new Batch(make({map:lanternMap(),alphaTest:.44,toneMapped:false,side:THREE.DoubleSide}));
+  const paintBatch=new Batch(make({map:paintMap()}),196);
+  const roadDetails=new Batch(make({map:decals.map,transparent:true,depthWrite:false,alphaTest:.18}),100);
+  const lanterns=new Batch(make({map:lanternMap(),alphaTest:.44,toneMapped:false,side:THREE.DoubleSide}),118);
   function marking(x,z,w,d,y,color) {
     ground(paintBatch,x,z,w,d,y,[0,0,Math.max(.20,w/2.9),Math.max(.20,d/3.7)],color);
   }
-  for(const [key,a] of Object.entries(atlases)) panels[key]=new Batch(make({map:a.map,toneMapped:false,side:THREE.DoubleSide}));
+  for(const [key,a] of Object.entries(atlases)) panels[key]=new Batch(make({map:a.map,toneMapped:false,side:THREE.DoubleSide}),key==='marquee'||key==='bill'?Infinity:218);
   const roads=[],colliders=[], walkers=[], buildings=[];
   const roadMaps=asphaltMaps();
-  const tarmac=new Batch(new THREE.MeshStandardMaterial({map:roadMaps.color,roughnessMap:roadMaps.roughness,roughness:.72,metalness:.20,vertexColors:true,envMapIntensity:.66,emissive:0x171c29,emissiveIntensity:.43}));
+  const tarmac=new Batch(new THREE.MeshStandardMaterial({map:roadMaps.color,roughnessMap:roadMaps.roughness,normalMap:roadMaps.normal,normalScale:new THREE.Vector2(.17,.17),roughness:.72,metalness:.14,vertexColors:true,envMapIntensity:.34,emissive:0x0f1318,emissiveIntensity:.32}));
   const glowTexture=glowMap(),streamTexture=glowMap(true);
   const additive=(map,opacity)=>new THREE.MeshBasicMaterial({map,transparent:true,opacity,depthWrite:false,blending:THREE.AdditiveBlending,vertexColors:true,side:THREE.DoubleSide,toneMapped:false});
-  const glows=new Batch(additive(glowTexture,.29)), pools=new Batch(additive(glowTexture,.27)), streaks=new Batch(additive(streamTexture,.67));
+  const glows=new Batch(additive(glowTexture,.29),163), pools=new Batch(additive(glowTexture,.27),113), streaks=new Batch(additive(streamTexture,.67),119);
+  const contact=new Batch(make({map:glowTexture,transparent:true,depthWrite:false,opacity:.84}),86);
+  const shadow=(x,z,w,d,y=.229)=>ground(contact,x,z,w,d,y,undefined,0x000000);
   const wires=[];
   const wire=(x,y,z,x2,y2,z2,sag=.5)=>{
     let p=[x,y,z];
@@ -177,7 +252,7 @@ export function createCity(scene) {
     const randomStore=Math.floor(rng()*stores.length);
     // The downtown avenue is curated to avoid mirrored shops across the road.
     const centerFront=nx!==0&&roadX===0;
-    const nightlife=roadX===-72||roadX===-144;
+    const nightlife=roadX<=-72;
     const nearStation=centerFront&&z>-16&&z<40;
     const storefront=nearStation?(nx>0?[3,19,9]:[5,7,1]):null;
     const store=storefront?storefront[z<5?0:z<20?1:2]:randomStore;
@@ -188,6 +263,11 @@ export function createCity(scene) {
     const shopWidth=front*.91,off=.055;
     const exterior=store===5||store===7||store===13||store===17;
     const signTint=exterior?0xff693f:stores[store][2];
+    // Ambient occlusion beneath the rain ledges and along the base of the glass.
+    for(const k of [-1,0,1]){
+      const along=k*front*.32;
+      shadow(fx+nx*.20+nz*along,fz+nz*.20-nx*along,nx?4.8:front*1.28,nx?front*1.28:4.8);
+    }
     // Per-bay metal mullions restore a physical frame in front of the glass texture.
     if(centerFront||id%3===0) {
       for(const k of [-1,0,1]) {
@@ -198,7 +278,7 @@ export function createCity(scene) {
       ground(pools,fx+nx*1.3,fz+nz*1.3,nx?5.6:front*.86,nx?front*.86:5.6,.239,undefined,signTint,1.7);
       face(glows,fx+nx*.135,fz+nz*.135,nx,nz,front*1.67,1.6,4.6,undefined,signTint,.6);
     }
-    const addBlade=nearStation?z<18:(centerFront&&id%3!==0)||(nx&&roadX!==0&&id%7===1);
+    const addBlade=nearStation?z<18:(centerFront&&id%3!==0)||(nx&&roadX!==0&&id%(roadX<=-216?2:7)===1);
     if(addBlade) {
       // Tall script tubes face the oncoming traffic, with the sign ends turned toward the shops.
       const district=centerFront?0:nightlife?4:8;
@@ -279,12 +359,13 @@ export function createCity(scene) {
     }
     if(rng()>.45) {
       const px=fx+nx*.7+nz*front*.34, pz=fz+nz*.7-nx*front*.34;
+      shadow(px,pz,4.6,4.6);
       box(solid,px,.28,pz,nx?.76:1.01,1.93,nx?1.01:.76,pick([0x97413c,0xbac5cb,0x4f6479]));
       face(panels.vending,px+nx*.386,pz+nz*.386,nx,nz,.99,.31,1.86,atlases.vending.rect(id%2));
     }
     // A second shop wraps around each outside corner. The original building's side
     // elevation meets the cross street here, and otherwise has blank windows at ground level.
-    if(nx&&zs.includes(streetZ)&&Math.abs(x)<164){
+    if(nx&&zs.includes(streetZ)&&Math.abs(x)<314){
       const dir=Math.sign(streetZ-z),edge=z+dir*d/2,sz=edge+dir*.082;
       const shop=(store+7+(id%3))%stores.length;
       const span=w*.935;
@@ -301,18 +382,26 @@ export function createCity(scene) {
       }
       ground(pools,x,sz+dir*1.42,w*.96,6,.24,undefined,stores[shop][2],1.8);
       ground(streaks,x,sz+dir*5.2,10,3.6,.031,undefined,stores[shop][2],.72);
-      if(Math.abs(x)<149 && id%3!==0)walkers.push({x,z:sz+dir*1.6,dx:dir,dz:0,range:span*.37});
+      if(Math.abs(x)<bounds.maxX && id%3!==0)walkers.push({x,z:sz+dir*1.6,dx:dir,dz:0,range:span*.37});
     }
     if(rng()<(downtown?.61:.25) && fx>-151 && fx<151 && fz>-247 && fz<127) {
       walkers.push({x:fx+nx*between(.85,1.7),z:fz+nz*between(.85,1.7),dx:nz,dz:-nx,range:front*.41});
+    }else if((Math.abs(fx)>=151||fz<=-247||fz>=127)&&id%3===0&&Math.abs(fx)<299&&fz>-397&&fz<277){
+      walkers.push({x:fx+nx*1.4,z:fz+nz*1.4,dx:nz,dz:-nx,range:front*.38});
     }
   }
-  const lx=[-216,...xs,216],lz=[-312,...zs,192];
-  for(let i=1;i<lx.length;i++) for(let j=1;j<lz.length;j++) {
+  const lx=[-360,...xs,360],lz=[-456,...zs,336];
+  // Generate the existing central neighbourhood first, preserving its seeded
+  // buildings and signs. The last row of blocks closes the distant skyline.
+  for(const inner of [true,false])for(let i=1;i<lx.length;i++)for(let j=1;j<lz.length;j++) {
+    if((lx[i-1]>=-216&&lx[i]<=216&&lz[j-1]>=-312&&lz[j]<=192)!==inner)continue;
+    if(lx[i-1]===216 && lz[j-1]>=zs[0] && lz[j]<=zs.at(-1))continue;
+    if(lx[i]===-288 && (lz[j]===48||lz[j-1]===48))continue;
     const l=lx[i-1]+half(lx[i-1]),r=lx[i]-half(lx[i]),n=lz[j-1]+8,s=lz[j]-8;
     const w=r-l,d=s-n,x=(r+l)/2,z=(n+s)/2;
     box(solid,x,.015,z,w,.19,d,curb);
     ground(solid,x,z,w-.38,d-.38,.22,undefined,0x3e434d);
+    ground(pavement,x,z,w-.38,d-.38,.221,[0,0,w/5.8,d/5.8]);
     const downtown=lx[i-1]===0||lx[i]===0;
     const west=between(12,17),east=between(12,17),setback=between(2,3.3);
     const street=(nx,nz,start,end,depth,edge,roadX,roadZ,count)=>{
@@ -323,14 +412,20 @@ export function createCity(scene) {
         const f=between(.87,1), bDepth=depth*f;
         const bx=nx?edge-nx*(setback+bDepth/2):(edgeA+edgeB)/2;
         const bz=nz?edge-nz*(setback+bDepth/2):(edgeA+edgeB)/2;
-        const height=between(8.3,downtown?36:29)+(rng()>.79?between(10,downtown?43:32):0);
+        let height=between(8.3,downtown?36:29)+(rng()>.79?between(10,downtown?43:32):0);
+        if(!inner){
+          if(bx>280)height=height*.68+3; // lower-scale waterfront buildings
+          if(bx<-200&&Math.abs(bz-48)<83)height=Math.min(height,14.5);
+          if(bz<-320&&Math.abs(bx)>64)height*=1.57;
+        }
         const crossStreet=k===1?lz[j-1]:k===count?lz[j]:null;
         building(bx,bz,nx?bDepth:span,nx?span:bDepth,height,nx,nz,roadX,roadZ,downtown,crossStreet);
         edgeA=edgeB;
       }
     };
-    street(-1,0,n+setback,s-setback,west,l,lx[i-1],z,3);
-    street(1,0,n+setback,s-setback,east,r,lx[i],z,3);
+    const bays=inner||downtown||x<-200?3:2;
+    street(-1,0,n+setback,s-setback,west,l,lx[i-1],z,bays);
+    street(1,0,n+setback,s-setback,east,r,lx[i],z,bays);
     if(w-west-east-setback*2>7) {
       street(0,-1,l+west+setback,r-east-setback,between(11,17),n,x,lz[j-1],1);
       street(0,1,l+west+setback,r-east-setback,between(11,17),s,x,lz[j],1);
@@ -368,6 +463,8 @@ export function createCity(scene) {
   entrance(72,-115,2,0x4adce8);
   entrance(-144,-140,1,0xe75a73);
   entrance(144,72,2,0x69bfc1);
+  entrance(-216,82,1,0xdf55a4);
+  entrance(216,-137,2,0x5dddc4);
   // Each route ends at a visible works barrier instead of an invisible wall.
   function closure(x,z,nx,nz,width) {
     const along=(offset,depth=0)=>[x+offset*nz+depth*nx,z-offset*nx+depth*nz];
@@ -412,16 +509,17 @@ export function createCity(scene) {
   function streetTree(x,z) {
     // Clipped street trees with individually clustered sprays of leathery leaves.
     colliders.push({minX:x-.72,maxX:x+.72,minZ:z-.58,maxZ:z+.58});
+    shadow(x,z,7.2,7.4);
     box(solid,x,.19,z,1.6,.38,1.35,0x656b71);
     ground(solid,x,z,1.42,1.18,.58,undefined,0x443c35);
     beam(solid,x,.57,z,x+.08,2.75,z-.06,.115,0x5a554e);
-    for(let k=0;k<6;k++) {
-      const a=k/6*Math.PI*2+.15, cx=x+Math.sin(a)*.68,cz=z+Math.cos(a)*.64,cy=2.65+trimRandom()*.83;
+    for(let k=0;k<5;k++) {
+      const a=k/5*Math.PI*2+.15, cx=x+Math.sin(a)*.68,cz=z+Math.cos(a)*.64,cy=2.65+trimRandom()*.83;
       beam(solid,x+.04,1.55,z,cx,cy,cz,.058,0x585650);
-      for(let j=0;j<5;j++){
-        const u=j/5*Math.PI*2+trimRandom(),v=trimRandom()*.36;
+      for(let j=0;j<3;j++){
+        const u=j/3*Math.PI*2+trimRandom(),v=trimRandom()*.36;
         const px=cx+Math.sin(u)*v,pz=cz+Math.cos(u)*v,y=cy+trimRandom()*.36;
-        const rad=.38+trimRandom()*.24,col=[0x435a51,0x374c47,0x42554a,0x506152,0x3c5149][j];
+        const rad=.48+trimRandom()*.24,col=[0x435a51,0x374c47,0x42554a,0x506152,0x3c5149][j];
         for(let n=0;n<5;n++){
           const t=n/5*Math.PI*2,t2=(n+1)/5*Math.PI*2;
           const l=[px+Math.sin(t)*rad,y,pz+Math.cos(t)*rad],r=[px+Math.sin(t2)*rad,y,pz+Math.cos(t2)*rad];
@@ -434,9 +532,7 @@ export function createCity(scene) {
   for(const x of xs) for(let i=1;i<zs.length;i++) for(const side of [-1,1]) {
     const z=(zs[i-1]+zs[i])/2,edge=x+side*(half(x)+.7),sign=Math.sign(side);
     const pavement=x+side*(half(x)+1.5);
-    for(let j=-8;j<=8;j++){
-      ground(solid,pavement,z+j*3.2,2.5,.025,.223,undefined,0x424a54);
-    }
+
     for(const offset of [-21,0,21]){
       const gx=x+side*(half(x)-.56),gz=z+offset;
       ground(solid,gx,gz,.34,1.43,.028,undefined,0x3a4049);
@@ -458,6 +554,7 @@ export function createCity(scene) {
   function lamp(x,z,nx,nz,high=6.6) {
     const reach=2.0, lx=x+nx*reach,lz=z+nz*reach;
     colliders.push({minX:x-.10,maxX:x+.10,minZ:z-.10,maxZ:z+.10});
+    shadow(x,z,2.6,2.6);
     box(solid,x,.19,z,.17,high,.17,0x5d697b);
     box(solid,x,.19,z,.29,.58,.29,metal);
     beam(solid,x,high-.24,z,lx,high+.42,lz,.065,0x718093);
@@ -516,16 +613,18 @@ export function createCity(scene) {
   }
   // Steel through-girders span the cross street. The piers stand beyond the kerbs.
   const railZ=-24,railY=8.25;
-  box(solid,0,railY,railZ,385,.48,5.15,0x383f48);
+  solid.spatial=false;
+  box(solid,0,railY,railZ,710,.48,5.15,0x383f48);
   for(const side of [-1,1]) {
     const rz=railZ+side*2.47;
-    box(solid,0,railY+.19,rz,385,.69,.16,0x465956);
-    box(solid,0,railY+.10,rz+side*.12,385,.16,.22,0x546663);
-    box(solid,0,railY+.84,rz+side*.10,385,.13,.21,0x6a7972);
-    for(let x=-187.5;x<=188;x+=4.5)box(solid,x,railY+.23,rz+side*.12,.075,.59,.09,0x77817a);
-    box(solid,0,railY+.48,railZ+side*.73,385,.09,.09,0x73777a);
+    box(solid,0,railY+.19,rz,710,.69,.16,0x465956);
+    box(solid,0,railY+.10,rz+side*.12,710,.16,.22,0x546663);
+    box(solid,0,railY+.84,rz+side*.10,710,.13,.21,0x6a7972);
+    for(let x=-351;x<=351;x+=4.5)box(solid,x,railY+.23,rz+side*.12,.075,.59,.09,0x77817a);
+    box(solid,0,railY+.48,railZ+side*.73,710,.09,.09,0x73777a);
   }
-  for(let x=-179;x<182;x+=18) {
+  for(let x=-341;x<348;x+=18) {
+    shadow(x,railZ,66,24,.030);
     if(xs.some(street=>Math.abs(x-street)<half(street)+1))continue;
     for(const side of [-1,1]){
       const rz=railZ+side*8.87;
@@ -554,7 +653,8 @@ export function createCity(scene) {
     }
   }
   // North end landmark, a tapered steel radio mast with two public observation decks.
-  const tx=1,tz=-299, stages=[[0,13],[19,8.2],[42,4.4],[66,3.35],[85,2.3],[104,.75]];
+  bright.spatial=false;glows.spatial=false;
+  const tx=1,tz=-441, stages=[[0,13],[19,8.2],[42,4.4],[66,3.35],[85,2.3],[104,.75]];
   for(let k=1;k<stages.length;k++) {
     const [ya,wa]=stages[k-1],[yb,wb]=stages[k];
     const colour=k%3===0?0xffd7b4:0xff6836;
@@ -573,15 +673,31 @@ export function createCity(scene) {
   for(let i=0;i<7;i++) box(bright,tx,104+i*3.0,tz,.82-i*.085,3.04,.82-i*.085,i%2?0xd1c5b1:0xfa6d50,false);
   face(glows,tx,tz,0,1,7,121,7,undefined,0xff533d);
   // Beyond the playable ring, coarse towers keep a continuous metropolitan horizon.
-  for(let i=0;i<76;i++) {
-    const a=i/76*Math.PI*2,rad=between(300,438),x=Math.cos(a)*rad,z=-55+Math.sin(a)*rad;
+  for(let i=0;i<145;i++) {
+    const a=i/145*Math.PI*2,rad=between(419,524)/Math.max(Math.abs(Math.cos(a)),Math.abs(Math.sin(a))),x=Math.cos(a)*rad,z=-55+Math.sin(a)*rad;
     if(Math.abs(x-tx)<25 && z<tz) continue;
     const w=between(12,27),d=between(12,28),h=between(38,127),f=pick(facades),uv=[0,0,w/17,h/39];
     face(f,x,z+d/2,0,1,w,0,h,uv,0xb8bfd1);face(f,x,z-d/2,0,-1,w,0,h,uv,0xbdc7d5);
     face(f,x+w/2,z,1,0,d,0,h,uv,0xb2bfd3);face(f,x-w/2,z,-1,0,d,0,h,uv,0xaab4cd);
     ground(solid,x,z,w,d,h,undefined,0x505665);
   }
-  for(const batch of [tarmac,paintBatch,roadDetails,lanterns,solid,...facades,...Object.values(panels),bright,pools,streaks,glows]) batch.finish(group);
+  const tools={solid,bright,glows,pools,streaks,box,beam,ground,face,group,Batch,make,colliders,walkers,pavement};
+  const wheel=createWheel(tools);
+  const canal=createWaterfront(tools,zs);
+  const selectors=[];
+  for(const batch of [tarmac,pavement,paintBatch,roadDetails,contact,lanterns,solid,...facadeBatches.values(),...Object.values(panels),bright,pools,streaks,glows]){
+    const mesh=batch.finish(group);
+    if(batch===contact&&mesh)mesh.renderOrder=-1;
+    if(batch.select)selectors.push(batch.select);
+  }
+  let activeX,activeZ;
+  function selectDistrict(x,z){
+    const cx=Math.round(x/16)*16,cz=Math.round(z/16)*16;
+    if(cx===activeX&&cz===activeZ)return;
+    activeX=cx;activeZ=cz;
+    for(const select of selectors)select(cx,cz);
+  }
+  selectDistrict(3,22);
   const wireGeometry=new THREE.BufferGeometry();
   wireGeometry.setAttribute('position',new THREE.Float32BufferAttribute(wires,3));
   group.add(new THREE.LineSegments(wireGeometry,new THREE.LineBasicMaterial({color:0x303747})));
@@ -596,7 +712,9 @@ export function createCity(scene) {
     walkers.push({x:x+side*9.1,z,dx:0,dz:side,range:4.5});
   }
   const life=createCityLife(group,walkers);
-  return {roads,bounds,colliders,traffic:life.traffic,update(dt,time,weather,player){
+  return {roads,bounds,colliders,water:canal.water,traffic:life.traffic,update(dt,time,weather,player){
+    if(player)selectDistrict(player.x,player.z);
+    wheel(time,player);canal.update(time,player);
     const wet=clamp(Number(weather)||0,0,1);
     tarmac.mat.roughness=.88-wet*.44;
     streaks.mat.opacity=.34+wet*.49;pools.mat.opacity=.23+wet*.11;

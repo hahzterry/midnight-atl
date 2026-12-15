@@ -1,7 +1,7 @@
 import {createAudio} from './audio.js';
 import {circuits} from './routes.js';
 import {drawHUD,clock} from './hud.js';
-import {drawCircuit} from './navigation.js';
+import {drawCircuit,drawAtlas,destinations} from './navigation.js';
 
 const $=id=>document.getElementById(id);
 const icons={
@@ -185,12 +185,13 @@ function mainMenu(){
 }
 function show(kind,title,html){
   modalKind=kind;
+  $('dialog').classList.toggle('atlas',kind==='map');
   $('dialog-body').innerHTML='<h2 id="dialog-title">'+title+'</h2>'+html;
   if(!$('dialog').open)$('dialog').showModal();
   $('close-dialog').focus({preventScroll:true});
 }
 function closeModal(){
-  if(active&&['settings','controls','routes'].includes(modalKind)){pause();return;}
+  if(active&&['settings','controls','routes','map'].includes(modalKind)){pause();return;}
   if(active&&modalKind==='result'){mainMenu();return;}
   $('dialog').close();
   if(active){resetInputs();audio.unlock();game.resume();}
@@ -198,6 +199,32 @@ function closeModal(){
 }
 $('close-dialog').onclick=closeModal;
 $('dialog').addEventListener('cancel',e=>{e.preventDefault();closeModal();});
+function cityMap(){
+  if(!active||busy)return;
+  resetInputs();game.pause();audio.suspend();
+  const roam=game.drive.race.phase==='roam';
+  show('map','City map','<div class="atlas-grid"><canvas id="atlas" width="740" height="810" aria-label="Street map, north up"></canvas>'+
+    '<div><small>'+(roam?'FAST TRAVEL':'CURRENT RACE')+'</small><div id="places"></div>'+
+    '<p role="status" id="atlas-status">'+(roam?'Select a destination to move your car.':'The white marker shows your next gate.')+'</p>'+
+    '<button class="launch" id="map-resume">RESUME DRIVE '+icon('arrow')+'</button></div></div>');
+  drawAtlas($('atlas'),game.city,game.drive);
+  function resume(){
+    $('dialog').close();resetInputs();audio.unlock();game.resume();
+  }
+  $('map-resume').onclick=resume;
+  if(!roam){$('places').textContent=game.drive.race.name;return;}
+  destinations.forEach((place,i)=>{
+    const button=document.createElement('button');
+    button.className='menu-action';
+    button.innerHTML='<b>'+(i+1)+'</b> '+place.name;
+    button.onclick=()=>{
+      if(game.travelTo(place))resume();
+      else $('atlas-status').textContent='Traffic is blocking this spot. Try another destination.';
+    };
+    $('places').append(button);
+  });
+}
+$('atlas-open').onclick=cityMap;
 function routeDialog(){
   show('routes','Choose circuit','<div id="circuits"></div>');
   for(const circuit of circuits){
@@ -223,7 +250,7 @@ function settings(){
 }
 function controls(){
  if(!active&&page==='garage')game?.pause();
- const lines=[['Accelerate','W / ↑'],['Brake · hold to reverse','S / ↓'],['Steer','A D / ← →'],['Handbrake','SPACE'],['Change chase view','C'],['Look behind','Hold Q'],['Recover car','R'],['Pause','ESC']];
+ const lines=[['Accelerate','W / ↑'],['Brake · hold to reverse','S / ↓'],['Steer','A D / ← →'],['Handbrake','SPACE'],['Cycle four cameras','C'],['Look behind','Hold Q'],['Recover car','R'],['City map','G'],['Pause','ESC']];
  show('controls','Controls',lines.map(([label,key])=>'<div class="row"><span>'+label+'</span><kbd>'+key+'</kbd></div>').join('')+'<p>On a gamepad, steer with the left stick, use the triggers to accelerate and brake, hold A to drift and Y to look behind.</p>');
 }
 $('settings').onclick=settings;$('controls').onclick=controls;
@@ -237,6 +264,7 @@ function pause(){
     (detail?'<p>'+detail+'</p>':'')+
     '<button class="launch" id="resume">RESUME DRIVE '+icon('arrow')+'</button>'+
     '<button class="menu-action" id="toggle-mode">'+(roam?'Start circuit race':'Return to free roam')+'</button>'+
+    '<button class="menu-action" id="pause-map">'+(roam?'City map & fast travel':'City map')+'</button>'+
     '<button class="menu-action" id="choose-in-game">Choose circuit</button>'+
     '<button class="menu-action" id="recover">Recover car</button>'+
     '<button class="menu-action" id="pause-controls">Controls</button>'+
@@ -245,6 +273,7 @@ function pause(){
   $('resume').onclick=closeModal;
   $('toggle-mode').onclick=()=>launch(roam?'race':'roam');
   $('choose-in-game').onclick=routeDialog;
+  $('pause-map').onclick=cityMap;
   $('recover').onclick=()=>{game.reset();closeModal();};
   $('quit').onclick=mainMenu;
   $('pause-settings').onclick=settings;
@@ -263,6 +292,7 @@ addEventListener('keydown',e=>{
  if(!active&&!busy&&page==='drive'&&!$('dialog').open&&e.code==='Enter'&&document.activeElement===document.body){launch();return;}
  if(!active||busy||$('dialog').open)return;
  if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyW','KeyA','KeyS','KeyD','KeyQ'].includes(e.code)){e.preventDefault();keys.add(e.code);}
+ if(!e.repeat&&e.code==='KeyG')cityMap();
  if(!e.repeat&&e.code==='KeyR')game.reset();if(!e.repeat&&e.code==='KeyC')game.switchView();if(!e.repeat&&e.code==='KeyM')mute();
 });
 addEventListener('keyup',e=>keys.delete(e.code));

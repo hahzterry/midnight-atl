@@ -1,4 +1,4 @@
-import {createMinimap, createTachometer, nextTurn} from './navigation.js';
+import {createMinimap, createTachometer, nextTurn, district} from './navigation.js';
 
 const $ = id => document.getElementById(id);
 const minimap = createMinimap($('minimap'));
@@ -32,8 +32,9 @@ function guide(race, player, wet) {
   $('turn-advice').textContent = slow ? 'BRAKE' : title.toUpperCase();
 }
 
-export function drawHUD({drive, city, wet, fps, rendererName, scale, drift}) {
+export function drawHUD({drive, city, wet, fps, rendererName, scale, drift, introducing}) {
   const {player:p, race:r} = drive;
+  $('hud').classList.toggle('ignition',introducing);
   $('speed').textContent = String(Math.round(p.kmh)).padStart(3,'0');
   $('gear').textContent = p.gear<0?'R':p.gear||'N';
   tachometer(p.rpm);
@@ -53,7 +54,7 @@ export function drawHUD({drive, city, wet, fps, rendererName, scale, drift}) {
     $('skill-title').textContent = drift.title;
     $('skill-points').textContent = Math.floor(drift.points).toLocaleString('en-US')+' PTS';
   }
-  const zone = p.x < -40 ? 'Nishi-Shinjuku' : p.z < -130 ? 'North Shinjuku' : p.x > 40 ? 'Higashi-Shinjuku' : 'Shinjuku';
+  const zone = district(p);
   $('hud-area').textContent = racing ? r.name : zone;
   $('street').textContent = Math.abs(p.x)<14 ? 'CHŪŌ AVENUE' : zone.toUpperCase();
   minimap(city,drive);

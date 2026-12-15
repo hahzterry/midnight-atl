@@ -103,8 +103,29 @@ try {
   await page.locator('#toggle-mode').click();
   await page.locator('#direction').waitFor({state:'hidden'});
   assert.equal(await page.locator('#hud-mode').textContent(),'FREE ROAM');
+  for(const [place,district] of [
+    ['West Wheel','West Park'],['Eastern Canal','Eastern Canal'],
+    ['Radio Tower','Tower District'],['Shinjuku Station','Shinjuku']
+  ]) {
+    await page.locator('#atlas-open').click();
+    await page.getByRole('button',{name:new RegExp(place)}).click();
+    await page.locator('#dialog').waitFor({state:'hidden'});
+    await page.waitForFunction(label=>document.getElementById('hud-area').textContent===label,district);
+  }
+  await page.locator('#pause').click();
+  await page.locator('#choose-in-game').click();
+  await page.getByRole('button',{name:/Bayside Grand Tour/}).click();
+  await page.locator('#hud-area').filter({hasText:'Bayside Grand Tour'}).waitFor();
+  assert.match(await page.locator('#race-next').textContent(),/GATE 1 \/ 37/);
+  await page.keyboard.press('g');
+  assert.equal(await page.locator('#places button').count(),0);
+  await page.locator('#map-resume').click();
+  await page.locator('#race-next').filter({hasText:/0:01\./}).waitFor();
+  await page.keyboard.down('w');
+  await page.waitForFunction(()=>+document.getElementById('speed').textContent>70);
+  await page.keyboard.up('w');
   assert.deepEqual(errors,[]);
-  console.log('Passed both race starts, garage, driving, recovery, camera and free-roam checks.');
+  console.log('Passed all three race starts, garage, driving, recovery, camera, map and four travel checks.');
 } finally {
   await browser.close();
 }

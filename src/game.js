@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {createCar} from './car.js';
+import {film} from './film.js';
 import {createCity} from './city.js';
 import {createDrive} from './drive.js';
 import {createChase} from './camera.js';
@@ -19,12 +20,12 @@ export async function createGame({onFrame,onFinish,getInput,audio}) {
   const camera=new T.PerspectiveCamera(55,1,.12,900);
   const scene=new T.Scene();
   scene.background=new T.Color(0x202934);
-  scene.fog=new T.FogExp2(0x414955,.0045);
+  scene.fog=new T.FogExp2(0x222d36,.0045);
   const drift=createDriftScore();
-  const ambient=new T.HemisphereLight(0xc3cfe2,0x534b49,.88);
-  const key=new T.DirectionalLight(0xd1ddeb,1.56);
+  const ambient=new T.HemisphereLight(0xd6e7ff,0x584f48,.71);
+  const key=new T.DirectionalLight(0xd1ddeb,1.32);
   key.position.set(-28,47,18);
-  const rim=new T.DirectionalLight(0xff9374,.9);
+  const rim=new T.DirectionalLight(0xff9678,1.22);
   rim.position.set(20,7,-16);
   scene.add(ambient,key,rim);
 
@@ -32,10 +33,7 @@ export async function createGame({onFrame,onFinish,getInput,audio}) {
     type:T.HalfFloatType,generateMipmaps:false,minFilter:T.LinearFilter
   });
   const probe=new T.CubeCamera(.6,520,cubeTarget);
-  const scenePass=T.pass(scene,camera);
-  const frame=scenePass.getTextureNode();
-  const bloom=T.bloom(frame,.38,.42,.61);
-  const post=new T.PostProcessing(renderer,T.fxaa(frame).add(bloom));
+  const post=film(renderer,scene,camera);
   let garage,car,city,drive,chase,env,rain,reflect,lamps,guide,tyreEffects,rivals;
   let carKey='',stage='idle',quality='auto',weather='auto',wet=.48,elapsed=0;
   let nowPrev=0,fps=0,frames=0,lastWindow=0,stageTime=0;
@@ -74,7 +72,7 @@ export async function createGame({onFrame,onFinish,getInput,audio}) {
       const mat=obj.material;
       if(!mat?.isMeshStandardMaterial||mat.envMap===map)return;
       mat.envMap=map;
-      mat.envMapIntensity=mat.isMeshPhysicalMaterial?1.35:.85;
+      mat.envMapIntensity=mat.userData.probeIntensity ?? (mat.isMeshPhysicalMaterial?1.35:.85);
       mat.needsUpdate=true;
     });
   }
@@ -150,7 +148,7 @@ export async function createGame({onFrame,onFinish,getInput,audio}) {
     stage=next;nowPrev=0;frames=0;lastWindow=0;uiTimer=1;stageTime=0;
   }
   function targetWetness(){
-    if(weather==='auto')return .49+.43*Math.sin(elapsed*.028);
+    if(weather==='auto')return .52+.45*Math.sin(elapsed*.028+.56);
     return {clear:0,storm:1,rain:.50}[weather]??.5;
   }
   function start(mode,opts) {
@@ -163,7 +161,7 @@ export async function createGame({onFrame,onFinish,getInput,audio}) {
       drive.freeRoam();
       if(stage==='idle')drive.resetCar();
     }
-    drift.clear();chase.reset();
+    drift.clear();chase.reset(stage==='idle' && mode==='roam');
     wet=targetWetness();
     lastProbe=null;
     setStage('play');
@@ -203,19 +201,23 @@ export async function createGame({onFrame,onFinish,getInput,audio}) {
     chase.update(dt,p,input.lookBack,elapsed);
     tyreEffects(dt,p,wet,camera);
     env.update(dt,p);
+    // A moving highlight follows the car between the regular streetlight bays.
+    const phase=(p.z+p.x)*Math.PI/18;
+    rim.position.set(19*Math.sin(phase),11+6*Math.cos(phase),-13);
+    rim.intensity=.93+.65*Math.cos(phase)+.22*Math.sin(p.x*.52+p.z*.17);
     lamps(p,wet);
     rain(elapsed,wet,camera,p);
     const detailed=quality==='high'||(quality==='auto'&&mirrors);
     guide(drive.race,p,wet);
     if(detailed)updateProbe(p,dt);
     reflect(wet,detailed,elapsed);
-    scene.fog.density=.0037+.0031*wet;
+    scene.fog.density=.0045+.0034*wet;
     audio.update(dt,p,wet,drive.race);
-    if(detailed)post.render();else renderer.render(scene,camera);
+    if(detailed)post(quality==='high');else renderer.render(scene,camera);
     uiTimer+=dt;
     if(uiTimer>=.055){
       uiTimer=0;
-      onFrame({drive,city,wet,fps,rendererName:webgpu?'WebGPU':'WebGL 2',scale:renderer.getPixelRatio(),drift:drift.current});
+      onFrame({drive,city,wet,fps,introducing:chase.introducing,rendererName:webgpu?'WebGPU':'WebGL 2',scale:renderer.getPixelRatio(),drift:drift.current});
     }
     if(drive.race.phase==='finished')onFinish(drive.race.result);
   }
@@ -233,6 +235,12 @@ export async function createGame({onFrame,onFinish,getInput,audio}) {
     pause:()=>setStage('pause'),resume:()=>setStage('play'),idle:()=>setStage('idle'),
     reset(){drive.resetCar();drift.clear();chase.reset();},
     orbit(delta){garage?.orbit(delta);},switchView(){chase.cycle();},
+    travelTo(place){
+      if(!drive.travelTo(place.x,place.z,place.heading))return false;
+      drift.clear();chase.reset();lastProbe=null;
+      return true;
+    },
+    get city(){return city;},
     get drive(){return drive;},get driftBest(){return drift.best;}
   };
 }
