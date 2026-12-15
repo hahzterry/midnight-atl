@@ -76,3 +76,7 @@ The desktop check drives both models, switches between all three races and verif
 On the development Mac, local Chrome averaged 60.0 FPS in the 360-frame WebGPU race sample and 60.0 FPS in the 180-frame WebGL 2 storm sample. The respective 95th-percentile frame times were 16.7 ms and 16.8 ms. These are short samples from different scenes and do not predict performance on a physical phone. Cinematic quality prioritises image quality, while Adaptive targets smoother play.
 
 The 45-second local WebGPU benchmark crossed ten gates at full render scale and averaged 59.1 FPS. Of 2,662 frame intervals, six took longer than 33 ms and the slowest was 216.6 ms. The 99th percentile was 16.8 ms. Brief hitches can still occur during an extended drive.
+
+## Built with
+
+Built with OpenAI Codex using **GPT-6.2 Astra** and **GPT-6.3 Astra**.
