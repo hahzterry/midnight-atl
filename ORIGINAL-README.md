@@ -4,7 +4,7 @@
 
 Take the Akari GT-R past the hotels of Kabukichō, over a canal bridge or into a night race against two rivals. Midnight Shift is a single-player browser game set in a fictional version of Shinjuku with 11.6 km of streets, 90 junctions, 48 traffic vehicles and animated pedestrians.
 
-![Akari GT-R at 68 km/h on Hotel Row in the low tracking camera at Cinematic quality](media/gameplay.jpg)
+![Akari GT-R at 68 km/h on Hotel Row in the low tracking camera at Cinematic quality](media/gameplay.png)
 
 ## Getting started
 
@@ -12,7 +12,7 @@ Open the game in a hardware-accelerated browser. Choose **Garage** to rotate the
 
 Select **Back to drive**, then choose **Free roam** or **Circuit race** and press **Start engine**. Free roam starts on Hotel Row in Kabukichō. The low camera blends into chase view when you accelerate. Press **C** three times from the default camera to keep a rear-quarter view while driving.
 
-![The opening view rendered by the game in Kabukichō](media/kabukicho.jpg)
+![The opening view rendered by the game in Kabukichō](media/kabukicho.png)
 
 Click the course name to change routes. Each race has two computer-controlled rivals and its own personal best.
 
@@ -22,7 +22,7 @@ Click the course name to change routes. Each race has two computer-controlled ri
 | Neon Switchback | 984 m | 1 | 15 |
 | Bayside Grand Tour | 2,544 m | 1 | 37 |
 
-![Live Bayside Grand Tour race with two rivals](media/bayside.jpg)
+![Live Bayside Grand Tour race with two rivals](media/bayside.png)
 
 Cyan arrows mark the racing line. Amber marks tighter corners. Red prompts you to brake. The minimap rotates with the car, and the turn indicator gives advance warning and directions after a missed turn. Cross the chequered line heading north.
 

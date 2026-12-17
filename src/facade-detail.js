@@ -15,7 +15,7 @@ export function localPhoto(url){
   img.decode?.().catch(()=>{});
   return img;
 }
-const sheet=localPhoto(new URL('../media/upper-facades.jpg',import.meta.url));
+const sheet=localPhoto(new URL('../media/upper-facades.png',import.meta.url));
 
 // Every batch can render its generated facade immediately. The existing texture
 // object receives the photographic detail as soon as the local sheet decodes.
