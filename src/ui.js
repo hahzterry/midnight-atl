@@ -22,7 +22,9 @@ const icons={
 const icon=(name)=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">'+icons[name]+'</svg>';
 document.querySelectorAll('[data-icon]').forEach(i=>i.innerHTML=icon(i.dataset.icon));
 
-const defaults={trim:'track',color:'#69717a',quality:'auto',weather:'auto',volume:.64,muted:false,circuit:'shinjuku'};
+const mobile=matchMedia('(any-pointer: coarse)').matches || navigator.maxTouchPoints>0;
+document.documentElement.classList.toggle('touch-device',mobile);
+const defaults={trim:'track',color:'#69717a',quality:mobile?'performance':'auto',weather:mobile?'clear':'auto',volume:.64,muted:false,circuit:'shinjuku'};
 let options={...defaults};
 try{options={...defaults,...JSON.parse(localStorage.getItem('midnight-atl/settings')||'{}')};}catch{}
 function save(){try{localStorage.setItem('midnight-atl/settings',JSON.stringify(options));}catch{}}
@@ -38,7 +40,7 @@ audio.setMuted(options.muted);
 audio.setVolume(options.volume);
 const keys=new Set(),touches=new Map();
 let mode='roam', page='drive', active=false, busy=false, game, initialization, modalKind='';
-function resetInputs(){keys.clear();touches.clear();}
+function resetInputs(){keys.clear();touches.clear();document.querySelectorAll('[data-input].pressed').forEach(el=>el.classList.remove('pressed'));}
 function getInput(){
   function held(key,arrow,touch){
     if (keys.has(key)||keys.has(arrow)) return true;
@@ -250,7 +252,7 @@ function settings(){
 }
 function controls(){
  if(!active&&page==='garage')game?.pause();
- const lines=[['Accelerate','W / ↑'],['Brake · hold to reverse','S / ↓'],['Steer','A D / ← →'],['Handbrake','SPACE'],['Cycle four cameras','C'],['Look behind','Hold Q'],['Recover car','R'],['City map','G'],['Pause','ESC']];
+ const lines=mobile?[['Accelerate','GAS'],['Brake / reverse','BRAKE'],['Steer','‹ / ›'],['Drift','DRIFT'],['Camera','Camera icon'],['Recover','↻'],['City map','Tap minimap'],['Pause','Pause icon']]:[['Accelerate','W / ↑'],['Brake · hold to reverse','S / ↓'],['Steer','A D / ← →'],['Handbrake','SPACE'],['Cycle four cameras','C'],['Look behind','Hold Q'],['Recover car','R'],['City map','G'],['Pause','ESC']];
  show('controls','Controls',lines.map(([label,key])=>'<div class="row"><span>'+label+'</span><kbd>'+key+'</kbd></div>').join('')+'<p>On a gamepad, steer with the left stick, use the triggers to accelerate and brake, hold A to drift and Y to look behind.</p>');
 }
 $('settings').onclick=settings;$('controls').onclick=controls;
@@ -281,6 +283,7 @@ function pause(){
 }
 $('pause').onclick=pause;
 $('view').onclick=()=>game?.switchView();
+$('mobile-recover').onclick=()=>{if(active&&!busy&&!$('dialog').open){resetInputs();game?.reset();}};
 function showResult(r){
  game.pause();audio.suspend();resetInputs();
  show('result','Race complete','<div class="row">Final position <b>'+r.position+' / 3</b></div><div class="row">Finish time <b>'+clock(r.time)+'</b></div><div class="row">Personal best <b>'+clock(r.best)+'</b></div><button class="launch" id="retry">RACE AGAIN '+icon('arrow')+'</button><button class="menu-action" id="roam">Free roam</button><button class="menu-action" id="end-menu">Main menu</button>');
@@ -297,9 +300,11 @@ addEventListener('keydown',e=>{
 });
 addEventListener('keyup',e=>keys.delete(e.code));
 for(const el of document.querySelectorAll('[data-input]')){
- el.onpointerdown=e=>{e.preventDefault();el.setPointerCapture(e.pointerId);touches.set(e.pointerId,el.dataset.input);};
- el.onpointerup=el.onpointercancel=el.onlostpointercapture=e=>touches.delete(e.pointerId);
+ el.onpointerdown=e=>{if(!active||busy||$('dialog').open)return;e.preventDefault();el.setPointerCapture(e.pointerId);touches.set(e.pointerId,el.dataset.input);el.classList.add('pressed');};
+ el.onpointerup=el.onpointercancel=el.onlostpointercapture=e=>{touches.delete(e.pointerId);el.classList.toggle('pressed',[...touches.values()].includes(el.dataset.input));};
 }
+addEventListener('orientationchange',resetInputs);
+addEventListener('contextmenu',e=>{if(e.target.closest('#touch'))e.preventDefault();});
 addEventListener('blur',()=>{resetInputs();if(active&&!$('dialog').open)pause();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){resetInputs();if(active&&!$('dialog').open)pause();audio.suspend();}});
 

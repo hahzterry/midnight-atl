@@ -3,13 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="description" content="Explore an Atlanta-inspired Peachtree Street after dark. Choose your car, explore the city or take on three night races.">
+  <meta name="description" content="ATL Streetz: Explore an Atlanta-inspired Peachtree Street after dark. Choose your car, explore the city or take on three night races.">
   <meta name="theme-color" content="#090d10">
-  <title>ATL Peachtree - After Dark</title>
+  <title>ATL Streetz — Peachtree After Dark</title>
   <link rel="icon" href="./media/mark.svg" type="image/svg+xml">
 
 
 
+  <link rel="preload" as="image" href="./media/title.jpg">
   <link rel="stylesheet" href="./style.css">
   <script type="importmap">{"imports":{"three":"./vendor/three.webgpu.js"}}</script>
   <link rel="modulepreload" href="./vendor/three.webgpu.js">
@@ -22,7 +23,7 @@
   <canvas id="drizzle" aria-hidden="true"></canvas>
   <div class="scrim" aria-hidden="true"></div>
   <header class="menu-header">
-    <div class="brand"><img src="./media/mark.svg" alt="">ATL PEACHTREE</div>
+    <div class="brand"><img src="./media/mark.svg" alt="">ATL STREETZ</div>
     <nav aria-label="Main">
       <button id="drive-tab" class="nav-tab active" aria-current="page">Drive</button>
       <button id="garage-tab" class="nav-tab">Garage</button>
@@ -35,7 +36,7 @@
   <main class="menu-main">
     <section id="drive-panel" class="title-panel" aria-label="Drive">
       <p class="eyebrow"><span class="live-line"></span>ATLANTA STREET RACING</p>
-      <h1><span>ATL</span><span class="red">PEACHTREE<span class="period">.</span></span></h1>
+      <h1><span>ATL</span><span class="red">STREETZ<span class="period">.</span></span></h1>
       <div class="japanese" lang="en">PEACHTREE AFTER DARK</div>
       <div class="launch-stack">
         <fieldset class="modes"><legend>SELECT MODE</legend>
@@ -47,7 +48,7 @@
           <span><b id="route-name"></b><small id="route-length"></small></span><i data-icon="chevron"></i>
         </button>
         <button class="launch" id="launch"><span><i data-icon="power"></i><span id="launch-label">START ENGINE</span></span><i data-icon="arrow"></i></button>
-        <p class="launch-status" id="launch-status" role="status"></p>
+        <p class="mobile-tip">Touch controls ready · Rotate for a wider driving view</p><p class="launch-status" id="launch-status" role="status"></p>
       </div>
     </section>
     <section id="garage-panel" class="title-panel" aria-label="Garage" hidden>
@@ -81,7 +82,7 @@
   <div class="hud-top">
     <div class="hud-location"><img src="./media/mark.svg" alt=""><div><small id="hud-mode">FREE ROAM</small><b id="hud-area">Downtown Atlanta</b></div></div>
     <div class="hud-tools">
-      <button id="view" class="icon-button" title="Change camera (C)" aria-label="Change camera"><i data-icon="camera"></i></button>
+      <button id="mobile-recover" class="icon-button" aria-label="Recover vehicle" title="Recover vehicle">↻</button><button id="view" class="icon-button" title="Change camera (C)" aria-label="Change camera"><i data-icon="camera"></i></button>
       <button id="pause" class="icon-button" title="Pause game" aria-label="Pause game"><i data-icon="pause"></i></button>
     </div>
   </div>
@@ -101,7 +102,7 @@
   </div>
   <div id="touch" aria-label="Touch driving controls">
     <div><button data-input="left" aria-label="Steer left">‹</button><button data-input="right" aria-label="Steer right">›</button></div>
-    <div><button data-input="handbrake">DRIFT</button><button data-input="brake">BRK</button><button data-input="throttle">GAS</button></div>
+    <div><button data-input="handbrake" aria-label="Handbrake drift">DRIFT</button><button data-input="brake" aria-label="Brake or reverse">BRAKE</button><button data-input="throttle" aria-label="Accelerate">GAS</button></div>
   </div>
 </div>
 <dialog id="dialog" aria-labelledby="dialog-title">

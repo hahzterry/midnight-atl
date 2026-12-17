@@ -12,7 +12,8 @@ import {createShowroom} from './showroom.js';
 import {createEnvironment,createRain,createRoadMirror,carLighting,createTyreEffects} from './atmosphere.js';
 
 export async function createGame({onFrame,onFinish,getInput,audio}) {
-  const renderer=new T.WebGPURenderer({antialias:false,alpha:false,powerPreference:'high-performance'});
+  const mobile=matchMedia('(any-pointer: coarse)').matches || navigator.maxTouchPoints>0;
+  const renderer=new T.WebGPURenderer({antialias:false,alpha:false,powerPreference:mobile?'low-power':'high-performance'});
   await renderer.init();
   renderer.toneMapping=T.ACESFilmicToneMapping;
   renderer.toneMappingExposure=1.08;
@@ -73,7 +74,7 @@ export async function createGame({onFrame,onFinish,getInput,audio}) {
   }
   function size(){
     const w=innerWidth,h=Math.max(1,innerHeight);
-    const cap=quality==='high'?1.55:quality==='performance'?.75:renderScale;
+    const cap=quality==='high'?1.55:quality==='performance'?(mobile ? .65:.75):renderScale;
     renderer.setPixelRatio(Math.min(devicePixelRatio||1,cap));
     renderer.setSize(w,h);
     camera.aspect=w/h;
@@ -212,7 +213,7 @@ export async function createGame({onFrame,onFinish,getInput,audio}) {
     if(warm)primeEffects(detailed);
     draw(detailed);
     uiTimer+=dt;
-    if(uiTimer>=.055){
+    if(uiTimer>=(mobile ? .10:.055)){
       uiTimer=0;
       onFrame({drive,city,wet,fps,introducing:chase.introducing,rendererName:webgpu?'WebGPU':'WebGL 2',scale:renderer.getPixelRatio(),drift:drift.current});
     }
