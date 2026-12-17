@@ -27,13 +27,20 @@ materials = {
     "leather": ("37383a", .05, .69, 0),
     "suede": ("252629", .015, .8, 0),
     "bright": ("bdc9d2", .87, .24, 0),
-    "wheelAlloy": ("8f999e", .83, .31, 0),
+    "wheelAlloy": ("74777b", .83, .31, 0),
+    "polished": ("cad2d9", .86, .19, 0),
+    "titanium": ("978572", .83, .29, 0),
+    "blackChrome": ("2b2c32", .82, .22, 0),
+    "darkInlet": ("0b0c0f", .07, .62, 0),
+    "caliper": ("99221b", .46, .36, 0),
     "gunmetal": ("353a44", .72, .36, 0),
     "redLens": ("560a12", .31, .27, 0),
     "stop": ("ff2d24", .07, .27, 2.8),
-    "reverse": ("f2f7fb", .15, .23, .6),
+    "reverse": ("333538", .15, .23, 0),
+    "centreStop": ("510707", .09, .21, .06),
     "head": ("d4edff", .10, .2, 4.0),
     "amber": ("ff9d36", .08, .25, 1.45),
+    "plateLight": ("ffe2bc", .04, .22, 1.0),
     "plate": ("ede7cf", .17, .45, .16),
     "ink": ("174139", .02, .6, .08),
 }
@@ -100,7 +107,7 @@ def axle_surface(name,mat,profile,axis,center=(0,0,0),group="chassis",count=48):
 def surface_polygon(name,mat,points,aim,group="chassis"):
     part(name,mat,points,[tuple(range(len(points)))],aim,group)
 
-WIDTH=[(-2.30,.76),(-2.22,.87),(-2.03,.955),(-1.64,.997),(-1.34,1.01),(-.86,.975),(-.52,.93),(.53,.937),(.97,.99),(1.38,1.025),(1.66,1.008),(1.98,.97),(2.16,.925),(2.22,.845)]
+WIDTH=[(-2.30,.76),(-2.22,.87),(-2.03,.955),(-1.64,.997),(-1.34,1.01),(-.86,.975),(-.52,.93),(.53,.937),(.97,.99),(1.38,1.025),(1.66,1.008),(1.98,.978),(2.087,.956),(2.155,.93),(2.194,.9),(2.211,.872),(2.22,.845)]
 HEIGHT=[(-2.30,.563),(-2.20,.635),(-1.94,.679),(-1.49,.703),(-.83,.778),(-.52,.826),(.57,.851),(.99,.886),(1.47,.89),(1.92,.884),(2.14,.846),(2.22,.78)]
 AXLES=(-1.34,1.34)
 HUB_Y=.346
@@ -114,13 +121,13 @@ def arch(z):
 def flare(z): return max(max(0.,1.-((z-c)/.64)**2) for c in AXLES)
 def crown(z,u):
     h=shoulder(z)
-    return h+interpolate([(0,.024),(.43,.018),(.65,.005),(.78,.013),(.86,.022),(.92,.010),(.965,-.013),(1,-.064)],u)+flare(z)*interpolate([(0,0),(.55,0),(.82,.065),(.92,.087),(1,.072)],u)
+    return h+interpolate([(0,.024),(.43,.018),(.65,.005),(.78,.013),(.86,.022),(.92,.013),(.965,-.009),(.99,-.036),(1,-.064)],u)+flare(z)*interpolate([(0,0),(.55,0),(.82,.065),(.92,.087),(1,.072)],u)
 def top(z,u): return width(z)*u,crown(z,abs(u)),z
 def sided(side,z,v):
     w=width(z)
     h=crown(z,1)
     y=lerp(h,arch(z),v)
-    narrowing=interpolate([(0,0),(.19,-.005),(.27,.012),(.56,.02),(.78,.044),(1,.031)],v)
+    narrowing=interpolate([(0,0),(.085,-.009),(.16,-.01),(.19,-.005),(.27,.012),(.56,.02),(.78,.044),(1,.031)],v)
     return side*(w-narrowing),y,z
 
 def body():
@@ -129,16 +136,22 @@ def body():
         zs.update(center+.39*cos(math.pi*i/22) for i in range(23))
         zs.update(center+sign*.445 for sign in (-1,1))
     zs=sorted(zs|{-.7,-.58,-.32,.00,.25,.72,1.86})
+    # The roof of the fender and the door pressing share normals. A continuous
+    # section rolls specular stripes over the shoulder and down into the door.
     for s in (-1,1):
-        grid("Pressed alloy upper skin","paint",[[top(z,s*u) for u in (0,.43,.65,.78,.86,.92,.965,1)] for z in zs],(0,1,0))
-        grid("Shoulder and rocker stamping","paint",[[sided(s,z,v) for v in (0,.19,.27,.56,.78,1)] for z in zs],(s,0,0))
+        rows=[]
+        for z in zs:
+            rows.append([top(z,s*u) for u in (0,.43,.65,.78,.86,.92,.965,.99,1)] +
+                        [sided(s,z,v) for v in (.085,.16,.19,.27,.56,.78,1)])
+        grid("Rolled shoulder and rocker stamping","paint",rows,(s,.95,0))
         for center in AXLES:
             rows=[]
             for i in range(31):
                 theta=math.pi*i/30
                 z=center+.388*cos(theta)
                 low=HUB_Y+.388*sin(theta)
-                rows.append([(s*(width(z)-.022),low,z),(s*(width(z)-.005),low+.014,z),(s*(width(z)-.012),low+.034,z)])
+                rows.append([(s*(width(z)-.023),low,z),(s*(width(z)-.004),low+.008,z),
+                             (s*(width(z)+.001),low+.017,z),(s*(width(z)-.012),low+.034,z)])
             grid("Rolled wheel arch","paint",rows,(s,.2,0))
             rows=[]
             for i in range(31):
@@ -152,6 +165,22 @@ def body():
         for z,ww in [(-.92,.93),(-.79,.953),(.64,.966),(.82,.985),(.905,.98)]:
             rows.append([(s*(ww-.09),.172,z),(s*ww,.17,z),(s*(ww+.016),.192,z),(s*(ww-.015),.22,z)])
         grid("Side sill aero blade","carbon",rows,(s,.12,0))
+        rows=[]
+        for z,w,h in [(-.917,.954,.329),(-.85,.965,.302),(-.68,.957,.244),(.38,.972,.235),(.69,.984,.258),(.88,.999,.35)]:
+            rows.append([(s*(w-.061),h+.015,z),(s*(w-.019),h,z),(s*w,.212,z),
+                         (s*(w+.006),.196,z),(s*(w+.002),.183,z),(s*(w-.025),.18,z)])
+        grid("Flared sill return","paint",rows,(s,.2,0))
+        # The side heat extractor hugs the trailing edge of the front fender.
+        def sidept(z,y,offset=.005):
+            upper=crown(z,1)
+            x,_,_=sided(s,z,(upper-y)/(upper-arch(z)))
+            return (x+s*offset,y,z)
+        inlet=[(-.904,.644),(-.794,.624),(-.752,.393),(-.773,.344),(-.863,.368)]
+        surface_polygon("Wing outlet","darkInlet",[sidept(z,y,.012) for z,y in inlet],(s,0,0))
+        for k in range(3):
+            z=-.872+k*.029
+            a,b=sidept(z,.607,.019),sidept(z+.03,.38,.02)
+            strut("Wing outlet guide","gunmetal",a,b,.007,segments=5)
         outline=[(-.72,.774),(-.70,.695),(-.67,.56),(-.63,.405),(-.56,.279),(-.43,.261),
                  (.16,.263),(.57,.277),(.69,.313),(.76,.421),(.792,.567),(.795,.693),(.79,.794)]
         shutline=[]
@@ -169,13 +198,13 @@ def body():
             a=top(z0,s*u0); b=top(z1,s*u1)
             strut("Hood shut line","gunmetal",(a[0],a[1]+.002,a[2]),(b[0],b[1]+.002,b[2]),.0045,segments=5)
     box("Shadowed undertray","carbon",(0,.203,-.03),(1.61,.075,4.13))
-    for z,d in [(zs[0],-1),(zs[-1],1)]:
-        w=width(z)
-        rows=[]
-        for u in [-1,-.92,-.75,-.5,0,.5,.75,.92,1]:
-            x=w*u
-            rows.append([(x,crown(z,abs(u)),z),(x,.56,z+d*.018),(x*.99,.385,z+d*.025),(x*.946,.221,z-d*.018),(x*.91,.187,z-d*.052)])
-        grid("Bumper fascia","paint",rows,(0,0,d))
+    z=zs[0]
+    rows=[]
+    for u in [-1,-.92,-.75,-.5,0,.5,.75,.92,1]:
+        x=width(z)*u
+        rows.append([(x,crown(z,abs(u)),z),(x,.56,z-.018),(x*.99,.385,z-.025),
+                     (x*.946,.221,z+.018),(x*.91,.187,z+.052)])
+    grid("Bumper fascia","paint",rows,(0,0,-1))
 
 # The glasshouse has a broad rear window, a narrow roof, and separate inset side lites.
 def cabin():
@@ -183,6 +212,12 @@ def cabin():
     def point(st,u):
         z,bw,by,tw,ty=st
         return (tw*u,ty+.029*(1-u*u),z)
+    # The centre lamp is housed on the parcel shelf under the rear lite.
+    box("Stop lamp hood","suede",(0,.946,1.115),(.391,.065,.118))
+    for i in range(-7,8):
+        x=.022*i
+        surface_polygon("Parcel shelf LED","centreStop",[(x+dx,y,1.176)
+                        for dx,y in [(-.009,.944),(.009,.944),(.009,.963),(-.009,.963)]],(0,0,1))
     for i in range(len(stations)-1):
         a,b=stations[i:i+2]
         mat="rearGlass" if i in (6,7) else "glass" if i==1 else "paint"
@@ -290,39 +325,118 @@ def horizontal_blade(name,mat,stations):
     for idx,sign in [(0,-1),(-1,1)]: surface_polygon(name+" end",mat,rows[idx][:-1],(sign,0,0))
 
 DIGITS={"1":"010110010010111","7":"111001010010010","8":"111101111101111","6":"111100111101111","3":"111001111001111","0":"111101101101111","-":"000000111000000"}
+def exhaust(x,y,z,r):
+    # Thin rolled titanium lip, heat-darkened barrel and recessed sooted bore.
+    c=(x,y,z)
+    axle_surface("Titanium exhaust barrel","titanium",[(-.115,r*.87),(-.058,r),(-.004,r)],"z",c,count=24)
+    axle_surface("Rolled exhaust lip","polished",[(-.007,r),(-.002,r*1.009),(0,r*.98),(0,r*.923)],"z",c,count=28)
+    axle_surface("Exhaust bore","darkInlet",[(0,r*.924),(-.056,r*.898),(-.056,.0005)],"z",c,count=28)
+
+def rear_pressing():
+    # A single compound surface carries the deck turn, lamp panel, two bumper
+    # ridges, number plate recess and the flared lip over the diffuser.
+    rows=[]
+    xs=[.14,.177,.192,.205,.228,.246,.264,.325,.43,.555,.65,.735,.78,.829,.864,.92,.965,.99,1]
+    for u in [-r for r in xs[::-1]]+[0]+xs:
+        t=abs(u)
+        x,high,z=top(2.22,u)
+        wrap=interpolate([(.0,0),(.65,.06),(.86,.22),(.92,.35),(.965,.55),(.99,.798),(1,1)],t)
+        inset=interpolate([(.20,1),(.228,.96),(.246,.29),(.263,0)],t)
+        # Heights blend to the actual trailing edge of the quarter panel.
+        row=[(x,high,z)]
+        for y,depth,recess,scale in [
+            (.788,.022,0,1),(.763,.029,0,1),(.75,.029,0,1),
+            (.732,.024,0,1),(.655,.021,0,1),(.568,.022,0,1),
+            (.553,.024,0,1),(.546,.046,0,1),(.535,.065,0,1.004),
+            (.523,.076,0,1.006),(.505,.08,.049,1.008),(.472,.082,.054,1.009),
+            (.408,.078,.051,1.005),(.38,.066,.045,1),(.346,.05,.029,.99),
+            (.33,.051,.012,.987),(.32,.059,0,.988),(.308,.063,0,.988),
+            (.298,.054,0,.984),(.286,.031,0,.975),(.195,-.021,0,.95)
+        ]:
+            edge_y=lerp(.195,crown(z,1),(y-.195)/(.804-.195))
+            edge_x=abs(sided(1,z,(crown(z,1)-edge_y)/(crown(z,1)-.195))[0])
+            row.append((u*lerp(.845*scale,edge_x,wrap),
+                        lerp(y,edge_y,wrap**3),z+(depth-recess*inset)*(1-wrap)))
+        rows.append(row)
+    grid("Pressed deck and bumper","paint",rows,(0,0,1))
+    for i in [6,18]:
+        seam=[row[i] for row in rows]
+        grid("Bumper reveal","darkInlet",[[(x,y-.004,z+.004),(x,y+.004,z+.004)] for x,y,z in seam],(0,0,1))
+    # Narrow glints on the brushed-metal lower valance disappear behind
+    # the wheel spat. The centre remains black between the exhaust tips.
+    for side in [-1,1]:
+        grid("Valance finisher","gunmetal",[
+            [(side*x,y,z),(side*x,y-.006,z+.002)] for x,y,z in
+            [(.752,.3,2.269),(.787,.291,2.255),(.85,.27,2.225),(.911,.243,2.161),(.943,.225,2.081)]
+        ],(side,0,1))
+        path=[]
+        for z in (1.41,1.64,1.86,1.98,2.087,2.14,2.194,2.22):
+            x,y,_=top(z,side*.78)
+            path.append((x,y+.003,z))
+        path += [(side*.654,.782,2.247),(side*.637,.76,2.249)]
+        for a,b in zip(path,path[1:]): strut("Boot shut line","darkInlet",a,b,.0038,segments=4)
+        # Twin-lens recess and sealing lip. The painted centre remains continuous.
+        rim=[]
+        for cx,start in [(.681,-TAU*.25),(.458,TAU*.25)]:
+            for n in range(13):
+                a=start+n*TAU/24
+                rim.append([(side*(cx+r*cos(a)),.654+r*sin(a),z) for r,z in
+                            [(.112,2.238),(.111,2.254),(.107,2.258),(.101,2.254)]])
+        grid("Tail lamp seal","blackChrome",rim+[rim[0]],(0,0,1))
+        surface_polygon("Tail lamp pocket","darkInlet",[p[-1] for p in rim],(0,0,1))
+        # An arc of black heat shielding wraps the top of each tailpipe.
+        hoop=[]
+        for n in range(17):
+            a=TAU*(-.073+.646*n/16)
+            hoop.append([(side*(.65+r*cos(a)),.215+r*sin(a),d)
+                         for r,d in [(.106,2.264),(.099,2.292),(.093,2.295),(.087,2.272)]])
+        grid("Exhaust heat shield","blackChrome",hoop,(0,0,1))
+        for x in [.16,.355,.50]:
+            contour=[(.304,2.242),(.286,2.288),(.136,2.323),(.149,2.105),(.189,1.922)]
+            edge=[(side*x,y,z) for y,z in contour]
+            surface_polygon("Diffuser strake","carbon",edge,(side,0,0))
+            grid("Diffuser strake return","gunmetal",[edge,[(x+.008*side,y,z) for x,y,z in edge]],None,smooth=False)
+        # Side returns join the diffuser to the quarter panels behind the wheels.
+        grid("Rear spat","paint",[[(side*x,y,z) for x,y in shape] for z,shape in [
+            (1.796,[(.903,.224),(.965,.205),(.967,.166),(.825,.177)]),
+            (2.096,[(.882,.27),(.938,.218),(.951,.181),(.835,.164)]),
+            (2.209,[(.812,.313),(.868,.274),(.885,.205),(.781,.16)]),
+            (2.265,[(.753,.309),(.777,.278),(.793,.209),(.745,.168)])]],(side,0,1))
+
 def rear():
-    # Recessed tail fascia, plate pocket, original four-ring stop lamp assemblies.
     def patch(name,mat,pts,z): surface_polygon(name,mat,[(x,y,z) for x,y in pts],(0,0,1))
-    patch("Rear smoked garnish","gunmetal",[(-.852,.702),(-.79,.776),(-.37,.777),(-.24,.752),(.24,.752),(.37,.777),(.79,.776),(.852,.702),(.832,.573),(.71,.544),(-.71,.544),(-.832,.573)],2.249)
-    patch("Rear carbon diffuser","carbon",[(-.846,.353),(-.66,.37),(-.49,.337),(.49,.337),(.66,.37),(.846,.353),(.767,.220),(.58,.146),(-.58,.146),(-.767,.220)],2.243)
-    # Plate behind a raised rear bumper ridge.
-    box("Licence recess","rubber",(0,.46,2.252),(.412,.192,.017))
-    box("Plate face","plate",(0,.46,2.264),(.337,.151,.013))
+    rear_pressing()
+    grid("Rear carbon diffuser","carbon",[[(x,y+abs(x)**4*.15,z) for y,z in
+         [(.294,2.278),(.273,2.283),(.214,2.269),(.166,2.273),(.143,2.219),(.165,1.995)]]
+         for x in (-.774,-.65,-.48,0,.48,.65,.774)],(0,0,1))
+    box("Licence recess","darkInlet",(0,.425,2.255),(.38,.178,.013))
+    box("Plate face","plate",(0,.425,2.267),(.337,.151,.013))
+    box("Registration lamp shade","blackChrome",(0,.515,2.286),(.368,.012,.039))
+    for side in (-1,1):
+        box("Registration lamp","plateLight",(side*.105,.507,2.291),(.068,.005,.016))
+        strut("Plate rim","polished",(side*.168,.5,2.274),(side*.168,.35,2.274),.0027,segments=5)
+    strut("Plate rim","polished",(-.168,.35,2.274),(.168,.35,2.274),.0027,segments=5)
     for digit,x in zip("17-86",[-.107,-.052,0,.053,.108]):
         for i,pixel in enumerate(DIGITS[digit]):
-            if pixel=="1": box("Plate stamped numeral","ink",(x+(i%3-1)*.011,.452+(2-i//3)*.013,2.273),(.0115,.0135,.002))
+            if pixel=="1": box("Plate stamped numeral","ink",(x+(i%3-1)*.011,.417+(2-i//3)*.013,2.275),(.0115,.0135,.002))
     for i in range(4):
-        box("Plate registration detail","ink",(-.062+i*.033,.514,2.273),(.021,.004,.002))
-        box("Plate registration detail","ink",(-.066+i*.033,.505,2.273),(.004,.019,.002))
+        box("Plate registration detail","ink",(-.062+i*.033,.479,2.275),(.021,.004,.002))
+        box("Plate registration detail","ink",(-.066+i*.033,.470,2.275),(.004,.019,.002))
     horizontal_blade("Rear deck spoiler","paint",[(-.888,1.948,2.11,1.004),(-.79,1.866,2.109,1.008),(-.59,1.862,2.07,1.004),(0,1.878,2.035,.996),(.59,1.862,2.07,1.004),(.79,1.866,2.109,1.008),(.888,1.948,2.11,1.004)])
     for s in (-1,1):
-        for x,r in [(.655,.096),(.416,.086)]:
-            c=(s*x,.657,2.249)
-            axle_surface("Recessed stop lamp bezel","carbon",[(.002,.003),(.004,r+.019),(.014,r+.015),(.021,r+.005)],"z",c,count=36)
-            axle_surface("Moulded red lens","redLens",[(.024,.001),(.023,r*.5),(.019,r),(.015,r+.005)],"z",c,count=36)
-            axle_surface("LED stop ring","stop",[(.025,r*.73),(.029,r*.77),(.029,r*.94),(.023,r*.99)],"z",c,count=48)
-            axle_surface("Internal lamp optic","redLens",[(.03,.002),(.03,r*.17),(.025,r*.27)],"z",c,count=24)
-        box("Reverse lamp","reverse",(s*.22,.653,2.252),(.081,.024,.012))
-        box("Amber bumper reflector","amber",(s*.77,.455,2.246),(.085,.012,.011))
+        for x,r in [(.681,.096),(.458,.089)]:
+            c=(s*x,.654,2.255)
+            axle_surface("Recessed stop lamp bezel","blackChrome",[(.002,.003),(.004,r+.019),(.014,r+.015),(.021,r+.005)],"z",c,count=28)
+            axle_surface("Bright lens edge","gunmetal",[(.02,r+.007),(.022,r+.004)],"z",c,count=32)
+            axle_surface("Moulded red lens","redLens",[(.024,.001),(.023,r*.5),(.019,r),(.015,r+.005)],"z",c,count=32)
+            axle_surface("LED stop ring","stop",[(.025,r*.73),(.029,r*.77),(.029,r*.94),(.023,r*.99)],"z",c,count=32)
+            axle_surface("Internal lamp optic","redLens",[(.03,.002),(.03,r*.17),(.025,r*.27)],"z",c,count=16)
+        box("Reverse bezel","blackChrome",(s*.25,.585,2.244),(.115,.026,.012))
+        box("Reverse lamp","reverse",(s*.25,.585,2.252),(.098,.015,.008))
         strut("Spoiler mounting bracket","carbon",(s*.633,.872,1.995),(s*.622,1.005,1.963),.041)
-        c=(s*.683,.248,2.215)
-        axle_surface("Rolled exhaust tip","bright",[(-.09,.068),(.058,.071),(.08,.066),(.08,.054),(.006,.051)],"z",c,count=24)
-        axle_surface("Exhaust bore","rubber",[(.004,.001),(.004,.053)],"z",c,count=24)
-        for x in (.16,.36,.52):
-            surface_polygon("Diffuser strake","carbon",[(s*x,.30,1.76),(s*x,.28,2.25),(s*x,.139,2.289),(s*x,.17,1.79)],(s,0,0))
-    # Small metal diamond crest below the trunk shut line.
-    patch("Akari crest","bright",[(0,.723),(.044,.695),(0,.674),(-.044,.695)],2.254)
-    patch("Akari crest inlay","carbon",[(0,.710),(.021,.695),(0,.687),(-.021,.695)],2.258)
+        exhaust(s*.65,.215,2.348,.081)
+    patch("Akari crest","polished",[(0,.691),(.042,.665),(0,.644),(-.042,.665)],2.247)
+    patch("Akari crest inlay","carbon",[(0,.681),(.026,.665),(0,.655),(-.026,.665)],2.249)
 
 def front():
     def patch(name,mat,pts,z): surface_polygon(name,mat,[(x,y,z) for x,y in pts],(0,0,-1))
@@ -345,36 +459,43 @@ def front():
 
 def wheel():
     group="wheel"
-    # Half-millimetre bead details and a rounded tyre section.
+    # Put most of the radial detail on the visible shoulder and the rim edge.
     axle_surface("Performance radial tyre","rubber",[
-        (-.129,.232),(-.147,.245),(-.150,.276),(-.146,.309),(-.131,.332),(-.109,.344),(-.086,.346),
-        (-.076,.343),(-.070,.346),(-.032,.346),(-.027,.342),(-.021,.346),(.021,.346),(.027,.342),
-        (.032,.346),(.070,.346),(.076,.343),(.086,.346),(.109,.344),(.131,.332),(.146,.309),(.15,.276),(.147,.245),(.129,.232)
-    ],"x",group=group,count=48)
-    axle_surface("Machined alloy rim","wheelAlloy",[(-.116,.231),(.131,.231),(.143,.239),(.148,.244),(.149,.251),(.141,.253),(.127,.248)],"x",group=group)
-    axle_surface("Sidewall moulding","carbon",[(.146,.276),(.151,.279),(.148,.282)],"x",group=group)
-    axle_surface("Wheel barrel","gunmetal",[(-.112,.222),(.126,.222),(.14,.231)],"x",group=group)
-    axle_surface("Vented brake disc","bright",[(.077,.046),(.077,.19),(.069,.202),(.057,.202),(.054,.049)],"x",group=group)
-    axle_surface("Disc bell","gunmetal",[(.089,.024),(.089,.092),(.077,.099)],"x",group=group)
-    for i in range(10):
-        u=i*TAU/10
-        # A sculpted, swept double-spoke wheel, machined polished front face.
+        (-.128,.231),(-.148,.29),(-.124,.337),(-.076,.346),(-.058,.342),(-.051,.346),
+        (.008,.346),(.016,.339),(.023,.346),(.07,.346),(.077,.339),(.083,.346),
+        (.11,.344),(.133,.329),(.145,.31),(.149,.296),(.151,.273),(.146,.244),(.129,.232)
+    ],"x",group=group,count=40)
+    axle_surface("Machined alloy rim","blackChrome",[(.091,.222),(.129,.231),(.143,.238),(.149,.242),(.148,.249),(.126,.249)],"x",group=group,count=40)
+    axle_surface("Milled rim edge","polished",[(.148,.241),(.152,.243),(.152,.247),(.147,.249)],"x",group=group,count=40)
+    axle_surface("Sidewall moulding","rubber",[(.149,.266),(.152,.268),(.151,.27)],"x",group=group,count=40)
+    axle_surface("Wheel barrel","gunmetal",[(.096,.222),(-.112,.222)],"x",group=group,count=28)
+    axle_surface("Vented brake disc","wheelAlloy",[(.051,.2),(.073,.2),(.077,.195),(.077,.046)],"x",group=group,count=28)
+    axle_surface("Disc bell","gunmetal",[(.077,.097),(.089,.092),(.089,.024)],"x",group=group,count=24)
+    for i in range(7):
+        u=i*TAU/7
         def pt(radius,offset,depth):
             return depth,radius*cos(u)-offset*sin(u),radius*sin(u)+offset*cos(u)
-        outline=[(.052,-.019,.131),(.105,-.014,.123),(.226,.012,.141),(.237,.023,.141),(.235,.037,.141),(.12,.014,.125),(.055,.02,.13)]
-        topface=[pt(*p) for p in outline]
-        underside=[(x-.022,y,z) for x,y,z in topface]
-        surface_polygon("Forged spoke","wheelAlloy",topface,(1,0,0),group)
-        grid("Spoke bevel","gunmetal",[topface+[topface[0]],underside+[underside[0]]],None,group,False)
-        for d in (.127,.161,.184):
-            u2=u+d*2
-            axis=(.079,d*cos(u2),d*sin(u2))
-            axle_surface("Drilled brake rotor","gunmetal",[(.001,.001),(.001,.0045)],"x",axis,group,count=7)
-    axle_surface("Centre cap","gunmetal",[(.14,.002),(.14,.041),(.135,.048),(.125,.052)],"x",group=group,count=24)
+        # Deep concave root and forked rim end. Bevels catch the street lights.
+        for s in [-1,1]:
+            profile=[]
+            for r,t,w,x in [(.041,.007,.016,.134),(.094,.013,.015,.111),(.143,.026,.011,.116),(.223,.067,.013,.14)]:
+                profile.append([pt(r,s*t+dt,x+dx) for dt,dx in [
+                    (-w,-.019),(-w,-.004),(-w+.004,0),(w-.004,0),(w,-.004),(w,-.019)]])
+            grid("Forged spoke","wheelAlloy",profile,(1,0,0),group,False)
+        for j in range(2):
+            for d in (.128,.158,.185):
+                angle=u+d*2+j*TAU/14
+                axis=(.079,d*cos(angle),d*sin(angle))
+                hole=[(.079,axis[1]+.005*cos(a*TAU/6),axis[2]+.005*sin(a*TAU/6)) for a in range(6)]
+                surface_polygon("Drilled brake rotor","blackChrome",hole,(1,0,0),group)
+    axle_surface("Centre cap","gunmetal",[(.14,.002),(.14,.041),(.135,.048),(.125,.052)],"x",group=group,count=20)
     for i in range(5):
         u=i*TAU/5
-        axle_surface("Hex lug","bright",[(.141,.001),(.141,.009),(.131,.011)],"x",(.0,.057*cos(u),.057*sin(u)),group,count=6)
-    box("Four-piston fixed caliper","redLens",(.06,.103,.136),(.044,.115,.063),"caliper")
+        axle_surface("Hex lug","polished",[(.139,.001),(.139,.008),(.131,.011)],"x",(.0,.054*cos(u),.054*sin(u)),group,count=6)
+    # Separate upright mount so the caliper steers but never spins with the rim.
+    grid("Four-piston fixed caliper","caliper",[[(x,r*cos(a),r*sin(a)) for x,r in
+          [(.05,.141),(.087,.141),(.097,.153),(.097,.196),(.081,.207),(.047,.207)]]
+          for a in (1.00,1.08,1.35,1.63,1.79)],(1,0,0),"caliper")
 
 def distant_wheel():
     # Dedicated racing AI wheel mesh. Preserve the rim/tyre silhouette at road distance.
@@ -391,14 +512,28 @@ def distant_wheel():
 def track_kit():
     # The GT-R exchanges the body-coloured lip spoiler for a raised carbon airfoil.
     start=len(pieces)
-    horizontal_blade("GT-R carbon airfoil","carbon",[(-1.05,1.86,2.13,1.173),(-.93,1.80,2.128,1.165),(0,1.846,2.102,1.139),(.93,1.80,2.128,1.165),(1.05,1.86,2.13,1.173)])
+    # Cambered main plane with a turned-up trailing edge and boxed endplates.
+    rows=[]
+    for x in (-1.02,-.967,-.743,-.42,0,.42,.743,.967,1.02):
+        y=1.17+.034*x*x
+        z=1.96+.032*x*x
+        rows.append([(x,y+h,z+d) for h,d in [(.019,-.148),(.033,-.086),(.035,.087),
+                    (.05,.157),(.045,.17),(.017,.17),(-.017,.063),(-.024,-.075),(.002,-.148),(.019,-.148)]])
+    grid("GT-R carbon airfoil","blackChrome",rows,None)
     for s in (-1,1):
-        side=[(s*1.052,1.128,1.79),(s*1.052,1.235,1.835),(s*1.052,1.259,2.163),(s*1.052,1.12,2.118)]
+        side=[(s*1.022,y,z) for y,z in [(1.114,1.687),(1.198,1.722),(1.258,1.852),
+               (1.283,2.144),(1.26,2.183),(1.063,2.158),(1.055,2.041)]]
         surface_polygon("GT-R wing endplate","carbon",side,(s,0,0))
         for a,b in zip(side,side[1:]+side[:1]):
             strut("GT-R endplate edge","gunmetal",a,b,.004,segments=5)
-        for x in [.49,.515]:
-            surface_polygon("GT-R wing mount","gunmetal",[(s*x,.868,1.839),(s*x,.884,1.968),(s*x,1.146,2.052),(s*x,1.158,1.947)],(s,0,0))
+        box("Wing stanchion foot","blackChrome",(s*.577,.889,1.924),(.115,.027,.221))
+        # Four sides of an open trapezoidal support.
+        inner=[(.944,1.903),(.944,1.978),(1.121,2.031),(1.121,1.978)]
+        outer=[(.882,1.808),(.882,2.002),(1.172,2.104),(1.172,1.925)]
+        for x in [.56,.593]:
+            grid("GT-R slotted stanchion","gunmetal",[[(s*x,y,z) for y,z in ring+[ring[0]]] for ring in (outer,inner)],(s,0,0))
+        for ring in (outer,inner):
+            grid("Stanchion web","gunmetal",[[(s*x,y,z) for y,z in ring+[ring[0]]] for x in (.56,.593)],None,smooth=False)
         for z in [-1.99,-1.88]:
             surface_polygon("GT-R dive plane","carbon",[(s*.907,.438,z),(s*.992,.46,z+.19),(s*.994,.494,z+.235),(s*.933,.48,z+.211)],(0,1,0))
         strut("GT-R splitter tether","bright",(s*.65,.195,-2.303),(s*.72,.37,-2.231),.008)
@@ -410,7 +545,7 @@ def track_kit():
             pieces[i]=(name,"streetKit",mat,v,f,smooth)
 
 
-details = {"Door shut line","Door handle highlight","Hood shut line","Glass weatherstrip","Plate stamped numeral","Plate registration detail","Diffuser strake","Akari crest inlay","Internal lamp optic","Intercooler horizontal fins","Vented hood louvre","Drilled brake rotor","Hex lug","Sidewall moulding","GT-R endplate edge","GT-R splitter tether"}
+details = {"Valance finisher","Plate rim","Bright lens edge","Parcel shelf LED","Stop lamp hood","Driver jacket sleeve","Driver glove","Steering wheel rim","Seat head restraint top","Sun visor","Wing outlet guide","Bumper reveal","Boot shut line","Diffuser strake return","Stanchion web","Door shut line","Door handle highlight","Hood shut line","Glass weatherstrip","Plate stamped numeral","Plate registration detail","Diffuser strake","Akari crest inlay","Internal lamp optic","Intercooler horizontal fins","Vented hood louvre","Drilled brake rotor","Hex lug","Sidewall moulding","GT-R endplate edge","GT-R splitter tether"}
 
 def build_packed(filename="car-data.js", generator="model_coupe.py"):
     bins=defaultdict(lambda:[[],[],{}])

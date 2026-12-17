@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import {register} from 'node:module'
 import {createDrive, circuits} from '../src/drive.js'
 import {findCourse} from '../src/routes.js'
-import {destinations} from '../src/navigation.js'
+import {destinations, district} from '../src/navigation.js'
 
 const vendor = new URL('../vendor/three.webgpu.js',import.meta.url).href
 const resolveThree = `export function resolve(name,context,next){
@@ -33,6 +33,67 @@ const {createCity} = await import('../src/city.js')
 const scene = new THREE.Scene()
 const city = createCity(scene)
 const game = createDrive(city)
+const {createCar} = await import('../src/car.js')
+
+test('Kabukichō has a clear starting position and a free-roam approach to the bridge',()=>{
+  const place=destinations.find(d=>d.name==='Kabukichō')
+  assert.equal(destinations.length,5)
+  assert.equal(district(place),place.name)
+  const drive=createDrive(city)
+  assert.equal(drive.travelTo(place.x,place.z,place.heading),true)
+  assert.equal(drive.player.x,place.x)
+  assert.equal(drive.player.z,place.z)
+  assert.equal(city.traffic.length,48)
+  for(const vehicle of city.traffic){
+    assert.ok(Math.hypot(vehicle.x-place.x,vehicle.z-place.z)>=45)
+    assert.ok(vehicle.z>place.z || vehicle.z<place.z-100 || Math.abs(vehicle.x-place.x)>=10)
+  }
+})
+
+test('all car variants have valid mesh attributes and independent running lights',()=>{
+  for(const variant of ['street','track','fastback']){
+    for(const lod of ['player','traffic']){
+      const car=createCar({variant,lod})
+      const meshes=[]
+      car.group.traverse(m=>{if(m.isMesh)meshes.push(m)})
+      assert.ok(meshes.some(m=>m.isInstancedMesh && m.count===4))
+      for(const {geometry:g,material} of meshes){
+        const n=g.getAttribute('position').count
+        assert.ok(n>0)
+        for(const attr of Object.values(g.attributes)){
+          assert.equal(attr.count,n)
+          assert.ok(attr.array.every(Number.isFinite))
+        }
+        if(material.map)assert.equal(g.getAttribute('uv').count,n)
+        assert.ok(g.index.array.every(i=>i<n))
+      }
+      const paint=meshes.find(m=>m.material.userData.coachwork)
+      assert.equal(Boolean(paint),lod==='player')
+      if(paint){
+        car.setWetness(0)
+        const dry=paint.material.roughness
+        car.setWetness(1)
+        assert.ok(paint.material.roughness<dry)
+        const glass=meshes.find(m=>m.material.userData.glazing)
+        assert.ok(glass)
+      }
+      const lights=meshes.find(m=>m.material.map?.isCanvasTexture && m.geometry.hasAttribute('color'))
+      assert.ok(lights)
+      const colors=lights.geometry.getAttribute('color')
+      const initial=colors.version
+      car.update({gear:-1,brake:1})
+      const braking=colors.version
+      car.update({gear:-1,brake:1})
+      assert.equal(colors.version,braking,'unchanged lamps require no uploads')
+      if(lod==='player'){
+        assert.ok(braking>initial)
+        car.update({gear:1,brake:0})
+        assert.ok(colors.version>braking)
+      }
+      car.dispose()
+    }
+  }
+})
 
 test('all streets connect, each route stays clear, district swaps preserve valid indices',()=>{
   const nodes = new Map()

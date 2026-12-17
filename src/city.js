@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { seededRandom, asphaltMaps, facadeMaps, signs, glowMap, stores } from './city-textures.js';
 import { createCityLife } from './city-life.js';
-import { bladeAtlas, marqueeAtlas, paintMap, roadAtlas, lanternMap } from './city-details.js';
+import { bladeAtlas, marqueeAtlas, paintMap, roadAtlas, canopyAtlas, skylineAtlas } from './city-details.js';
 import { createWaterfront, createWheel, pavementMap } from './city-districts.js';
 
 const xs=[-288,-216,-144,-72,0,72,144,216,288];
@@ -147,7 +147,8 @@ export function createCity(scene) {
   const decals=roadAtlas();
   const paintBatch=new Batch(make({map:paintMap()}),196);
   const roadDetails=new Batch(make({map:decals.map,transparent:true,depthWrite:false,alphaTest:.18}),100);
-  const lanterns=new Batch(make({map:lanternMap(),alphaTest:.44,toneMapped:false,side:THREE.DoubleSide}),118);
+  const foliage=canopyAtlas();
+  const lanterns=new Batch(make({map:foliage.map,alphaTest:.44,toneMapped:false,side:THREE.DoubleSide}),118);
   function marking(x,z,w,d,y,color) {
     ground(paintBatch,x,z,w,d,y,[0,0,Math.max(.20,w/2.9),Math.max(.20,d/3.7)],color);
   }
@@ -174,14 +175,15 @@ export function createCity(scene) {
   const paint=0xaaa9a0, yellow=0xc3954b;
   for(const x of xs) for(let i=1;i<zs.length;i++) {
     const mid=(zs[i-1]+zs[i])/2,len=zs[i]-zs[i-1]-20;
-    for(const offset of [-.14,.14]) marking(x+offset,mid,.10,len,.018,yellow);
+    const hotelRow=x===-72&&mid>-168&&mid<120;
+    if(!hotelRow)for(const offset of [-.14,.14]) marking(x+offset,mid,.10,len,.018,yellow);
     for(const side of [-1,1]) {
-      marking(x+side*(half(x)-.36),mid,.13,len,.019,paint);
+      marking(x+side*(half(x)-(hotelRow?1.5:.36)),mid,.13,len,.019,hotelRow?0x646562:paint);
       if(x===0) for(let j=-2;j<=2;j++) marking(x+side*5.8,mid+j*9,.16,3.7,.022,paint);
       const lane=x+side*(x===0?3:3.7);
       const symbol=decals.rect(2);
       if(side<0)symbol.push(...symbol.splice(0,2));
-      ground(roadDetails,lane,mid+side*12,1.5,4.5,.025,symbol);
+      if(!hotelRow)ground(roadDetails,lane,mid+side*12,1.5,4.5,.025,symbol);
       const cover=x+side*(half(x)-2.2);
       ground(roadDetails,cover,mid-side*11,.95,.95,.021,decals.rect(0));
       if(x===0) {
@@ -216,10 +218,19 @@ export function createCity(scene) {
     const front=nx?d:w,depth=nx?w:d,fx=x+nx*depth/2,fz=z+nz*depth/2;
     buildings.push({x,z,w,d,h,nx});
     const variant=Math.floor(rng()*facades.length);
-    const facade=facades[variant], tint=pick([0xffffff,0xd6dfef,0xd1cde0,0xe0dcda,0xbfcbdc]);
+    const hotel=nx!==0&&roadX===-72&&z>-168&&z<120;
+    const westShade=hotel&&nx>0;
+    const hero=hotel&&!westShade&&z>5&&z<20;
+    const facade=facades[hotel?(westShade?0:hero?3:1):variant];
+    const paint=pick([0xffffff,0xd6dfef,0xd1cde0,0xe0dcda,0xbfcbdc]);
+    const tint=hero?0xffdac1:paint;
     const u=between(0,.8),v=between(0,.7);
     const wall=(bx,bz,dx,dz,width,shade)=>{
-      face(facade,bx,bz,dx,dz,width,.24,h,[u,v,u+width/15.5,v+h/35],tint,shade);
+      // Keep the first commercial storey above its fascia. Recessed side
+      // walls receive considerably less light than the pavement-facing bays.
+      const base=hotel?-.17:v;
+      const light=westShade?.55:hero?1.34:hotel?.98:1;
+      face(facade,bx,bz,dx,dz,width,.24,h,[u,base,u+width/15.5,base+h/35],tint,shade*light);
       // Differentiate the blue overhead fill and the mixed light spilling from the street.
       const at=facade.colors.length-12,warm=Math.sin(x*.09+z*.07);
       for(let k=0;k<4;k++){
@@ -231,6 +242,26 @@ export function createCity(scene) {
     };
     wall(x,z+d/2,0,1,w,.85);wall(x,z-d/2,0,-1,w,.76);
     wall(x+w/2,z,1,0,d,.81);wall(x-w/2,z,-1,0,d,1);
+    if(hero){
+      // Two occupied storeys over the pharmacy. Fit the lit office bays
+      // between the slab edges rather than cutting a window at the fascia.
+      const width=front-.5;
+      for(const [floor,left,bottom,right,top] of [
+        [4.72,.03,.136,.75,.198],[8.23,.14,.346,.83,.418]
+      ]){
+        if(floor+2.28>h)continue;
+        face(facade,fx+nx*.016,fz,nx,0,width,floor,2.28,
+          [left,bottom,right,top],0xffc399,1.83);
+        for(const y of [floor-.048,floor+2.28]){
+          box(solid,fx+nx*.076,y,fz,.16,.055,width,0x454247);
+          face(bright,fx+nx*.162,fz,nx,0,width,y+.039,.031,undefined,0xb48f86,.41);
+        }
+        for(let k=-3;k<=3;k++){
+          const along=k*width/6;
+          face(solid,fx+nx*.066,fz+along,nx,0,.073,floor,2.28,undefined,0x24232a);
+        }
+      }
+    }
     ground(solid,x,z,w,d,h+.24,undefined,0x52565f);
     box(solid,x,h+.24,z,w+.15,.34,d+.15,0x565c68);
     if(h>32) {
@@ -254,62 +285,101 @@ export function createCity(scene) {
     const centerFront=nx!==0&&roadX===0;
     const nightlife=roadX<=-72;
     const nearStation=centerFront&&z>-16&&z<40;
-    const storefront=nearStation?(nx>0?[3,19,9]:[5,7,1]):null;
-    const store=storefront?storefront[z<5?0:z<20?1:2]:randomStore;
+    const storefront=nearStation?(nx>0?[3,19,9]:[13,7,4]):null;
+    const stationStore=storefront?storefront[z<5?0:z<20?1:2]:randomStore;
+    const block=Math.floor((z+168)/72);
+    const hotelBay=block*3+Math.min(2,Math.max(0,Math.floor(((z+168)%72-10)/17)));
+    const store=hotel?(westShade?[6,9,3,8,13,18,6,3,8,21,6,18]:[4,9,13,3,4,7,6,4,1,9,13,4])[hotelBay]:stationStore;
     const id=Math.floor(Math.abs(Math.sin(x*.791+z*.13))*17091);
-    let store2=(store+5+id%19)%stores.length;
+    let store2=hotel?[1,4,6,10,11,13,15,16,19,21,4,6][hotelBay]:(store+5+id%19)%stores.length;
     if(downtown&&x>0&&z>-30&&z<30)store2=z>17?0:z>1?13:5;
     if(downtown&&x<0&&z>-35&&z<16)store2=z<-2?14:6;
-    const shopWidth=front*.91,off=.055;
+    const shopWidth=front*.965,off=.074;
+    const closed=westShade&&(z>1&&z<41||id%3===0);
+    const bayWidth=front>13?Math.min(5.2,shopWidth*.29):0;
+    const glassWidth=shopWidth-bayWidth;
+    const shift=(id%2?1:-1)*bayWidth*.5;
+    const glassX=fx+nz*shift,glassZ=fz-nx*shift;
     const exterior=store===5||store===7||store===13||store===17;
-    const signTint=exterior?0xff693f:stores[store][2];
+    const signTint=hotel&&!westShade?0xb4ebee:exterior?0xff693f:stores[store][2];
     // Ambient occlusion beneath the rain ledges and along the base of the glass.
     for(const k of [-1,0,1]){
       const along=k*front*.32;
       shadow(fx+nx*.20+nz*along,fz+nz*.20-nx*along,nx?4.8:front*1.28,nx?front*1.28:4.8);
     }
     // Per-bay metal mullions restore a physical frame in front of the glass texture.
-    if(centerFront||id%3===0) {
+    if(!closed&&(centerFront||hotel||id%3===0)) {
       for(const k of [-1,0,1]) {
-        const offset=k*front*.225;
+        const offset=k*glassWidth*.242+shift;
         const sx=fx+nx*.125+nz*offset,sz=fz+nz*.125-nx*offset;
         box(solid,sx,.29,sz,nx?.086:.068,2.78,nx?.068:.086,0x323237);
       }
       ground(pools,fx+nx*1.3,fz+nz*1.3,nx?5.6:front*.86,nx?front*.86:5.6,.239,undefined,signTint,1.7);
       face(glows,fx+nx*.135,fz+nz*.135,nx,nz,front*1.67,1.6,4.6,undefined,signTint,.6);
     }
-    const addBlade=nearStation?z<18:(centerFront&&id%3!==0)||(nx&&roadX!==0&&id%(roadX<=-216?2:7)===1);
+    const addBlade=hotel||(nearStation?z<18:(centerFront&&id%3!==0)||(nx&&roadX!==0&&id%(roadX<=-216?2:7)===1));
     if(addBlade) {
       // Tall script tubes face the oncoming traffic, with the sign ends turned toward the shops.
       const district=centerFront?0:nightlife?4:8;
-      const panel=nearStation?(nx>0?(z<5?5:3):(z<5?0:1)):district+(id%4),pw=1.34+(id%3)*.18,ph=5.2+(id%4)*.84;
-      const y=nearStation?4.17:4.65+(id%2)*1.86;
-      const offAlong=(nx>0?1:-1)*front*.30;
-      const sx=fx+nx*(pw*.5+1.12),sz=fz+offAlong;
-      const tint=centerFront?0xff5a41:nightlife?0xb173ea:0x62d8fc;
-      for(const height of [y+.42,y+ph-.42])box(solid,fx+nx*.53,height,sz,1.26,.065,.089,0x373e46);
+      const hotelPanel=(westShade?[3,9,5,1,2,6,0,4,7,3,0,5]:[1,4,0,2,0,9,1,0,2,4,1,2])[hotelBay];
+      const panel=hotel?hotelPanel:nearStation?(nx>0?(z<5?5:3):(z<5?0:1)):district+(id%4);
+      const pw=hero?1.49:1.03+(id%3)*.128,ph=hero?6.9:pw*(4.48+(id%4)*.27);
+      const y=hero?3.74:nearStation?4.17:4.23+(id%2)*1.33;
+      const offAlong=hero?-1.56:nx*front*.30;
+      const reach=hotel?2.05:1.12;
+      const sx=fx+nx*(pw*.5+reach),sz=fz+offAlong;
+      const tint=panel<2?0xf40829:[2,4,7,9,10].includes(panel)?0xcdecec:nightlife?0xe45375:0x5cbadb;
+      for(const height of [y+.42,y+ph-.42])box(solid,fx+nx*reach*.5,height,sz,reach+.14,.077,.097,0x373e46);
       box(solid,sx,y-.045,sz,pw+.085,ph+.09,.205,0x30353d);
-      for(const side of [-1,1])face(panels.blade,sx,sz+side*.109,0,side,pw,y,ph,atlases.blade.rect(panel),0xffffff,1.74);
-      face(glows,sx,sz+.14,0,1,pw*4.2,y-ph*.23,ph*1.43,undefined,tint,1.5);
+      for(const side of [-1,1])face(panels.blade,sx,sz+side*.109,0,side,pw,y,ph,atlases.blade.rect(panel),0xffffff,closed?.28:panel<2?1.64:1.14);
+      face(glows,sx,sz+.14,0,1,pw*4.2,y-ph*.23,ph*1.43,undefined,tint,closed?.27:1.24);
+      // Spill from the suspended blades onto the wet window wall and bracing.
+      if(hotel||centerFront){
+        face(glows,fx+nx*.17,sz,nx,0,pw*7,y-ph*.45,ph*1.86,undefined,tint,closed?.34:hero?1.53:2.16);
+        face(bright,fx+nx*.11,sz,nx,0,.044,y+.18,ph*.9,undefined,tint,.43);
+      }
       const sourceX=roadX-nx*(half(roadX)-2.1);
       ground(streaks,sourceX,sz,2.65,15,.033,undefined,tint,1.65);
       ground(pools,sourceX,sz,9.1,12,.032,undefined,tint,1.12);
     }
-    if(nx&&(nearStation&&store===9||nightlife&&id%3===0&&exterior||centerFront&&exterior)) {
+    if(nx&&!closed&&(nightlife&&id%3===0&&exterior||centerFront&&exterior&&store!==13)) {
       const stringLength=front*.62;
       const y=2.82;
       const sx=fx+nx*1.42;
       beam(solid,sx,y+.08,fz-stringLength*.5,sx,y+.08,fz+stringLength*.5,.028,0x463b39);
       for(let k=-4;k<=4;k++){
         const sz=fz+k*stringLength/8,drop=.05+.055*Math.cos(k*.75);
-        face(lanterns,sx,sz,nx,0,.39,y-.56-drop,.56,undefined,0xffffff,1.87);
-        face(lanterns,sx,sz,0,1,.32,y-.56-drop,.56,undefined,0xffcfb9,1.18);
+        face(lanterns,sx,sz,nx,0,.39,y-.56-drop,.56,foliage.rect(0),0xffffff,1.46);
+        face(lanterns,sx,sz,0,1,.32,y-.56-drop,.56,foliage.rect(0),0xffcfb9,1.03);
         face(glows,sx+nx*.20,sz,nx,0,1.6,y-1.12-drop,1.6,undefined,0xff512c,1.32);
       }
       ground(pools,sx,fz,5.4,stringLength*1.42,.24,undefined,0xe74822,2.3);
     }
-    face(panels.shop,fx+nx*off,fz+nz*off,nx,nz,shopWidth,.40,2.75,atlases.shop.rect(store));
-    face(panels.horizontal,fx+nx*.085,fz+nz*.085,nx,nz,shopWidth*.93,3.19,1.02,atlases.horizontal.rect(store));
+    // A narrow service door or closed shutter sits beside the recessed
+    // glazed display. Use the real door width instead of stretching the shop.
+    const strength=westShade?.46:hotel?1.12:.83+(id%4)*.069;
+    face(panels.shop,glassX+nx*off,glassZ+nz*off,nx,nz,glassWidth,.265,2.82,
+      closed?atlases.shop.bay(id%3):atlases.shop.rect(store),0xffffff,strength);
+    face(panels.horizontal,glassX+nx*.115,glassZ+nz*.115,nx,nz,glassWidth,3.19,.99,
+      atlases.horizontal.rect(store),0xffffff,closed?.115:strength*.78);
+    if(bayWidth){
+      const sign=Math.sign(shift),dx=fx-sign*nz*glassWidth*.5,dz=fz+sign*nx*glassWidth*.5;
+      const tile=closed?3:hotel?(id%2?4:6):id%8;
+      face(panels.shop,dx+nx*.055,dz+nz*.055,nx,nz,bayWidth,.27,3.86,atlases.shop.bay(tile),0xffffff,strength);
+      const u=dx+sign*nz*bayWidth*.5,v=dz-sign*nx*bayWidth*.5;
+      face(solid,u+nx*.17,v+nz*.17,nx,nz,.16,.23,4.01,undefined,0x27272b);
+      face(solid,u+nx*.18,v+nz*.18,nx,nz,.017,.26,3.95,undefined,0x8b9093);
+    }
+    if(!closed&&(hotel||centerFront||id%7===2)){
+      const tone=exterior||[9,21,3].includes(store)?0xffda9e:0xd4ffff;
+      const tubeCount=glassWidth<8?2:4;
+      for(let k=0;k<tubeCount;k++){
+        const along=glassWidth*((k+.5)/tubeCount-.5),u=glassX+nz*along,v=glassZ-nx*along;
+        face(bright,u+nx*.52,v+nz*.52,nx,nz,glassWidth*.78/tubeCount,2.976,.055,undefined,tone,2.6);
+        face(glows,u+nx*.54,v+nz*.54,nx,nz,glassWidth*2/tubeCount,2.16,1.65,undefined,tone,1.48);
+      }
+      ground(pools,glassX+nx*2.5,glassZ+nz*2.5,nx?7:glassWidth,nx?glassWidth:7,.234,undefined,tone,1.53);
+    }
     // Weather ledge, slim projecting light box and brushed steel pilasters.
     box(solid,fx+nx*.23,3.03,fz+nz*.23,nx?.66:shopWidth,.14,nx?shopWidth:.66,darkMetal);
     for(let side of [-1,1]) {
@@ -318,9 +388,10 @@ export function createCity(scene) {
     }
     if(id%4<2) {
       // Fabric shop awnings project over the footpath. Shutters and rails cast deeper bands.
-      const aw=front*(id%2?.74:.48),ext=id%2?1.02:1.31;
+      const aw=front*(id%2?.74:.48),ext=hotel&&nx<0?.28:id%2?1.02:1.31;
       const wx=fx+nx*(ext*.5),wz=fz+nz*(ext*.5),ay=2.78;
-      const fold=pick([0x7e3737,0x35565a,0xa3957b,0x5e424b]);
+      const canvasColor=pick([0x65302d,0x243f43,0x5f5b53,0x43303a]);
+      const fold=hotel?0x1a2125:canvasColor;
       box(solid,wx,ay,wz,nx?ext:aw,.12,nx?aw:ext,fold);
       face(solid,fx+nx*(ext+.01),fz+nz*(ext+.01),nx,nz,aw,ay-.16,.20,undefined,fold,.83);
       for(let k=-1;k<=1;k++){
@@ -328,7 +399,7 @@ export function createCity(scene) {
         beam(solid,fx+dx+nx*.1,ay-.4,fz+dz+nz*.1,fx+dx+nx*ext,ay,fz+dz+nz*ext,.026,0x707477);
       }
     }
-    if(id%5===2 || (id%5===3&&h<25)) {
+    if(!hotel&&(id%5===2 || (id%5===3&&h<25))) {
       const bw=front*((id%3)*.13+.51),ox=nz*(id%2?-.14:.13)*front,oz=-nx*(id%2?-.14:.13)*front;
       for(let floor=6.65;floor<h-1;floor+=3.7){
         const bx=fx+ox+nx*.48,bz=fz+oz+nz*.48;
@@ -341,9 +412,9 @@ export function createCity(scene) {
     if(rng()<(downtown?.88:.42)) {
       const randomSide=rng()>.5?1:-1;
       const side=addBlade?1:randomSide,ox=nz*side*front*.34,oz=-nx*side*front*.34;
-      const signW=between(1.25,2.25), sh=between(4.4,downtown?10.5:7.5);
+      const signW=between(.92,1.47), sh=Math.min(signW*5.15,between(4.2,downtown?8.2:7.2));
       const y=between(3.9,6.6),sx=fx+ox+nx*(signW*.5+.38),sz=fz+oz+nz*(signW*.5+.38);
-      box(solid,sx,y,sz,nx?signW:.28,sh,nx?.28:signW,0x666573);
+      box(solid,sx,y,sz,nx?signW:.28,sh,nx?.28:signW,0x383841);
       for(const s of [-1,1]) face(panels.vertical,sx+nz*s*.153,sz+nx*s*.153,nz*s,nx*s,signW,y,sh,atlases.vertical.rect(store2));
       box(solid,fx+ox+nx*.26,y+sh*.8,fz+oz+nz*.26,nx?.55:.1,.1,nx?.1:.55,darkMetal);
       const color=stores[store2][2];
@@ -357,11 +428,18 @@ export function createCity(scene) {
       box(solid,fx+nx*.34,sy-.18,fz+nz*.34,nx?.68:pw+.35,3.6,nx?pw+.35:.68,metal);
       face(panels.horizontal,fx+nx*.69,fz+nz*.69,nx,nz,pw,sy,3.25,atlases.horizontal.rect(store2));
     }
-    if(rng()>.45) {
-      const px=fx+nx*.7+nz*front*.34, pz=fz+nz*.7-nx*front*.34;
-      shadow(px,pz,4.6,4.6);
-      box(solid,px,.28,pz,nx?.76:1.01,1.93,nx?1.01:.76,pick([0x97413c,0xbac5cb,0x4f6479]));
-      face(panels.vending,px+nx*.386,pz+nz*.386,nx,nz,.99,.31,1.86,atlases.vending.rect(id%2));
+    const drinks=rng();
+    if(drinks>.45) {
+      // Consume the same seeded choice across blocks, including empty bays.
+      const version=pick([0,1]);
+      if(drinks>(hotel?.78:.67)&&!closed&&store!==4){
+        const along=bayWidth?-Math.sign(shift)*(glassWidth*.5-bayWidth*.27):front*.35;
+        const px=fx+nx*.52+nz*along,pz=fz+nz*.52-nx*along;
+        shadow(px,pz,3.8,3.8);
+        box(solid,px,.24,pz,nx?.68:1.01,1.83,nx?1.01:.68,version?0x888f94:0x852931);
+        face(panels.vending,px+nx*.347,pz+nz*.347,nx,nz,.99,.26,1.79,atlases.vending.rect(version));
+        ground(pools,px+nx*.58,pz+nz*.58,2.7,2.7,.234,undefined,0xd2efec,.85);
+      }
     }
     // A second shop wraps around each outside corner. The original building's side
     // elevation meets the cross street here, and otherwise has blank windows at ground level.
@@ -459,7 +537,7 @@ export function createCity(scene) {
     ground(streaks,x,z,9.8,13,.034,undefined,colour,.67);
   }
   entrance(0,-62,0,0xff4a2d);
-  entrance(-72,9,1,0xc460f0);
+  entrance(-72,-139,1,0xe3485b);
   entrance(72,-115,2,0x4adce8);
   entrance(-144,-140,1,0xe75a73);
   entrance(144,72,2,0x69bfc1);
@@ -506,29 +584,31 @@ export function createCity(scene) {
     }
   }
   const trimRandom=seededRandom(764);
-  function streetTree(x,z) {
+  function streetTree(x,z,tall=false) {
     // Clipped street trees with individually clustered sprays of leathery leaves.
     colliders.push({minX:x-.72,maxX:x+.72,minZ:z-.58,maxZ:z+.58});
     shadow(x,z,7.2,7.4);
     box(solid,x,.19,z,1.6,.38,1.35,0x656b71);
     ground(solid,x,z,1.42,1.18,.58,undefined,0x443c35);
-    beam(solid,x,.57,z,x+.08,2.75,z-.06,.115,0x5a554e);
+    const lift=tall?1.85:0,spread=tall?1.46:.91;
+    beam(solid,x,.57,z,x+.08,2.75+lift,z-.06,.108,0x3b3532);
     for(let k=0;k<5;k++) {
-      const a=k/5*Math.PI*2+.15, cx=x+Math.sin(a)*.68,cz=z+Math.cos(a)*.64,cy=2.65+trimRandom()*.83;
-      beam(solid,x+.04,1.55,z,cx,cy,cz,.058,0x585650);
+      const a=k/5*Math.PI*2+.15;
+      const cx=x+Math.sin(a)*spread,cz=z+Math.cos(a)*spread,cy=2.65+lift+trimRandom()*.92;
+      beam(solid,x+.04,1.74+lift*.6,z,cx,cy,cz,.046,0x3b3432);
       for(let j=0;j<3;j++){
-        const u=j/3*Math.PI*2+trimRandom(),v=trimRandom()*.36;
-        const px=cx+Math.sin(u)*v,pz=cz+Math.cos(u)*v,y=cy+trimRandom()*.36;
-        const rad=.48+trimRandom()*.24,col=[0x435a51,0x374c47,0x42554a,0x506152,0x3c5149][j];
-        for(let n=0;n<5;n++){
-          const t=n/5*Math.PI*2,t2=(n+1)/5*Math.PI*2;
-          const l=[px+Math.sin(t)*rad,y,pz+Math.cos(t)*rad],r=[px+Math.sin(t2)*rad,y,pz+Math.cos(t2)*rad];
-          solid.quad(l,r,[px,y+rad*.66,pz],[px,y+rad*.66,pz],undefined,col);
-          solid.quad(r,l,[px,y-rad*.56,pz],[px,y-rad*.56,pz],undefined,col,.75);
+        const u=a+j*2.52+trimRandom(),v=trimRandom()*.6;
+        const px=cx+Math.sin(u)*v,pz=cz+Math.cos(u)*v,y=cy+trimRandom()*.84;
+        const r=spread*(.82+trimRandom()*.45);
+        const tint=tall?0xc9d6d5:0xf1f5eb;
+        for(const rot of [u,u+Math.PI/2]){
+          face(lanterns,px,pz,Math.sin(rot),Math.cos(rot),r*2.28,y-r,r*2,
+            foliage.rect(1+(j+k)%3),tint,tall?.77:1.08);
         }
       }
     }
   }
+  for(const z of [-150,-68,-5,18,76])streetTree(-80.98,z,true);
   for(const x of xs) for(let i=1;i<zs.length;i++) for(const side of [-1,1]) {
     const z=(zs[i-1]+zs[i])/2,edge=x+side*(half(x)+.7),sign=Math.sign(side);
     const pavement=x+side*(half(x)+1.5);
@@ -564,6 +644,17 @@ export function createCity(scene) {
     ground(pools,lx+nx*1.1,lz+nz*1.1,10.7,11,.031,undefined,0xffddac);
     ground(streaks,lx+nx*1.1,lz+nz*1.1,2.4,12,.032,undefined,0xffd6ab);
   }
+  // Repeating brushed guard rails down the hotel strip, with occasional
+  // gaps for shop access and clear crosswalks at both ends of each block.
+  for(const z of [-132,-60,12,84])for(const side of [-1,1]){
+    const u=-72+side*8.23;
+    for(const offset of [-21,-12,11,20]){
+      const v=z+offset;
+      for(const post of [-3.52,0,3.52])box(solid,u,.20,v+post,.075,1.03,.075,0x44474b);
+      for(const height of [.53,1.18])box(solid,u,height,v,.084,.062,7.13,0x525255);
+      box(bright,u,1.237,v,.074,.012,7.14,side===1?0x9ca8a7:0x665450,false);
+    }
+  }
   for(const x of xs) for(let j=1;j<zs.length;j++) for(const s of [-1,1]) {
     const edge=x+s*(half(x)+.64),mid=(zs[j]+zs[j-1])/2;
     lamp(edge,mid+s*9,-s,0);
@@ -587,11 +678,8 @@ export function createCity(scene) {
     beam(solid,edge,6.20,sz,x+s*2.9,6.15,sz,.072,metal);
     const tx=x+s*3.4;
     box(solid,tx,5.57,sz,1.4,.51,.38,0x2b3540);
-    for(let j=0;j<3;j++) {
-      const c=(j===0?0x5edc9d:0x3c4243);
-      box(bright,tx-.44+j*.44,5.67,sz+.20*s,.28,.26,.07,c,false);
-    }
-    face(glows,tx-.44,sz+.25*s,0,s,1.9,4.88,1.9,undefined,0x76ffbc);
+    face(panels.road,tx,sz+.196*s,0,s,1.38,5.58,.50,atlases.road.rect(4),0xffffff,1.53);
+    face(glows,tx-.46*s,sz+.25*s,0,s,2.1,4.79,2.1,undefined,0x76ffbc,1.36);
   }
   for(const x of xs) for(const z of zs) {
     signal(x,z,1);signal(x,z,-1);
@@ -620,7 +708,9 @@ export function createCity(scene) {
     box(solid,0,railY+.19,rz,710,.69,.16,0x465956);
     box(solid,0,railY+.10,rz+side*.12,710,.16,.22,0x546663);
     box(solid,0,railY+.84,rz+side*.10,710,.13,.21,0x6a7972);
-    for(let x=-351;x<=351;x+=4.5)box(solid,x,railY+.23,rz+side*.12,.075,.59,.09,0x77817a);
+    for(let x=-351;x<351;x+=4.5){
+      face(panels.road,x+2.25,rz+side*.088,0,side,4.5,railY+.22,.62,atlases.road.rect(5));
+    }
     box(solid,0,railY+.48,railZ+side*.73,710,.09,.09,0x73777a);
   }
   for(let x=-341;x<348;x+=18) {
@@ -637,6 +727,16 @@ export function createCity(scene) {
     if(Math.abs(x)<92) {
       for(const k of [-2.85,2.85]){box(bright,x,railY-.48,railZ+k,.34,.065,.71,0xffc988,false);
         face(glows,x,railZ+k+.4,0,1,4.1,railY-2.48,4.1,undefined,0xf2b275);}
+    }
+  }
+  // Lamps on the cantilevered maintenance walk break up the dark span.
+  for(const side of [-1,1]){
+    const rz=railZ+side*2.76;
+    for(const x of [-84,-78,-72,-66,-60]){
+      box(solid,x,railY-.14,rz,1.26,.18,.53,0x202630);
+      face(bright,x,rz+side*.276,0,side,1.06,railY-.14,.083,undefined,0xffe5bf,2.36);
+      face(glows,x,rz+side*.28,0,side,6.8,railY-3.48,6.8,undefined,0xffd799,1.04);
+      ground(pools,x,rz,6.5,8.4,.031,undefined,0xffd5af,.88);
     }
   }
   // Station nameplate, deck lights and maintenance walkway above the central crossing.
@@ -672,6 +772,19 @@ export function createCity(scene) {
   }
   for(let i=0;i<7;i++) box(bright,tx,104+i*3.0,tz,.82-i*.085,3.04,.82-i*.085,i%2?0xd1c5b1:0xfa6d50,false);
   face(glows,tx,tz,0,1,7,121,7,undefined,0xff533d);
+  // Set lit offices immediately beyond each work zone so the long avenues
+  // terminate in occupied windows even in heavy rain. One shared draw.
+  const skyline=skylineAtlas();
+  const horizon=new Batch(make({map:skyline.map,fog:false}));
+  for(const [index,x] of xs.entries())for(const side of [-1,1]){
+    if(x===0&&side===-1)continue; // Keep the radio mast visible.
+    const z=side===1?bounds.maxZ+1.5:bounds.minZ-1.5;
+    for(let k=-1;k<=1;k++){
+      const style=(index+2*k+side+4)%4;
+      const height=58+(index*13+side*9+k*23+80)%54;
+      face(horizon,x+k*19+side*4,z,0,-side,19,0,height,skyline.rect(style),0xffffff,k?.74:.92);
+    }
+  }
   // Beyond the playable ring, coarse towers keep a continuous metropolitan horizon.
   for(let i=0;i<145;i++) {
     const a=i/145*Math.PI*2,rad=between(419,524)/Math.max(Math.abs(Math.cos(a)),Math.abs(Math.sin(a))),x=Math.cos(a)*rad,z=-55+Math.sin(a)*rad;
@@ -685,9 +798,11 @@ export function createCity(scene) {
   const wheel=createWheel(tools);
   const canal=createWaterfront(tools,zs);
   const selectors=[];
-  for(const batch of [tarmac,pavement,paintBatch,roadDetails,contact,lanterns,solid,...facadeBatches.values(),...Object.values(panels),bright,pools,streaks,glows]){
+  for(const batch of [tarmac,pavement,paintBatch,roadDetails,contact,lanterns,solid,horizon,...facadeBatches.values(),...Object.values(panels),bright,pools,streaks,glows]){
     const mesh=batch.finish(group);
     if(batch===contact&&mesh)mesh.renderOrder=-1;
+    if(mesh && (batch===tarmac || batch===paintBatch || batch===roadDetails ||
+      batch===contact || batch===streaks || batch===pools))mesh.layers.set(1);
     if(batch.select)selectors.push(batch.select);
   }
   let activeX,activeZ;
@@ -700,7 +815,9 @@ export function createCity(scene) {
   selectDistrict(3,22);
   const wireGeometry=new THREE.BufferGeometry();
   wireGeometry.setAttribute('position',new THREE.Float32BufferAttribute(wires,3));
-  group.add(new THREE.LineSegments(wireGeometry,new THREE.LineBasicMaterial({color:0x303747})));
+  const cables=new THREE.LineSegments(wireGeometry,new THREE.LineBasicMaterial({color:0x303747}));
+  cables.layers.set(2);
+  group.add(cables);
   // Commuters cluster around the station and restaurant entrances in groups rather
   // than following a regular grid. Keep all walking paths inside the pavement.
   for(const side of [-1,1])for(const surface of [12.55,13.36]){

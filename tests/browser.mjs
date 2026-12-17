@@ -30,10 +30,14 @@ try {
   await page.getByRole('button',{name:'Back to drive'}).click();
   await page.getByRole('button',{name:'Start engine'}).click();
   await page.locator('#diagnostic').waitFor({state:'visible'});
+  assert.equal(await page.locator('#hud-area').textContent(),'Kabukichō');
   await page.keyboard.down('w');
   await page.waitForFunction(()=>Number(document.getElementById('speed').textContent)>=35);
   await page.keyboard.up('w');
-  await page.keyboard.press('c');
+  for(let view=0;view<4;view++){
+    await page.keyboard.press('c');
+    await page.waitForTimeout(220);
+  }
   await page.keyboard.press('r');
   await page.waitForFunction(()=>Number(document.getElementById('speed').textContent)<2);
 
@@ -105,7 +109,7 @@ try {
   assert.equal(await page.locator('#hud-mode').textContent(),'FREE ROAM');
   for(const [place,district] of [
     ['West Wheel','West Park'],['Eastern Canal','Eastern Canal'],
-    ['Radio Tower','Tower District'],['Shinjuku Station','Shinjuku']
+    ['Radio Tower','Tower District'],['Kabukichō','Kabukichō'],['Shinjuku Station','Shinjuku']
   ]) {
     await page.locator('#atlas-open').click();
     await page.getByRole('button',{name:new RegExp(place)}).click();
@@ -125,7 +129,7 @@ try {
   await page.waitForFunction(()=>+document.getElementById('speed').textContent>70);
   await page.keyboard.up('w');
   assert.deepEqual(errors,[]);
-  console.log('Passed all three race starts, garage, driving, recovery, camera, map and four travel checks.');
+  console.log('Passed all three race starts, garage, driving, recovery, camera, map and five travel checks.');
 } finally {
   await browser.close();
 }

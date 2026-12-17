@@ -6,7 +6,7 @@ const modes = [
   {distance:6.66, height:2.46, fov:51},
   {distance:5.78, height:1.60, fov:55},
   {distance:9.4, height:4.22, fov:52},
-  {distance:6.25, height:1.24, fov:47, quarter:true},
+  {distance:6.22, height:1.03, fov:47, quarter:true},
 ];
 
 // Intersect a horizontal camera boom against the street furniture and walls.
@@ -49,11 +49,11 @@ export function createChase(camera,city) {
     const wide=T.MathUtils.clamp((camera.aspect-1.08)*2.4,0,1);
     const offset=mode.quarter && !behind ? wide/(1+1.6*Math.abs(p.yawRate)) : 0;
     quarter+=(offset-quarter)*(cut?1:ease(5,dt));
-    const orbit=heading-show*.55-quarter*(1-show)*.39;
+    const orbit=heading-show*.39-quarter*(1-show)*.445;
     const s=Math.sin(orbit)*side,c=Math.cos(orbit)*side;
     const portrait=Math.max(0,1-camera.aspect);
     length+=(T.MathUtils.lerp(mode.distance+speed*.75+portrait*3,5.87,show)-length)*response;
-    height+=(T.MathUtils.lerp(mode.height+speed*.22+p.y*.55+portrait*.85,.76,show)-height)*response;
+    height+=(T.MathUtils.lerp(mode.height+speed*.22+p.y*.55+portrait*.85,.68,show)-height)*response;
     const limit=freeFraction(city.colliders,p,s*length,c*length);
     extension = cut ? limit : Math.min(limit,extension+dt*2.8);
     // Lift over nearby obstacles as the boom retracts, without entering the cabin.
@@ -61,7 +61,7 @@ export function createChase(camera,city) {
     camera.position.set(p.x+s*length*extension+Math.sin(time*74)*shake*.065,
       height+(1-extension)*1.4+Math.sin(time*53)*shake*.09,p.z+c*length*extension);
     const forward=(4.2+speed*2.2-quarter*1.5)*(1-show);
-    const lead=behind?0:T.MathUtils.clamp(p.yawRate*.76,-1.55,1.55)-show*.205-quarter*(1-show)*1.07;
+    const lead=behind?0:T.MathUtils.clamp(p.yawRate*.76,-1.55,1.55)-show*.4-quarter*(1-show)*.76;
     look.set(p.x-s*forward+c*lead,1.02+p.y*.36+portrait*.42-show*.14,p.z-c*forward-s*lead);
     camera.fov+=(T.MathUtils.lerp(mode.fov+speed*11+portrait*13,41,show)-camera.fov)*(cut?1:ease(3.8,dt));
     camera.updateProjectionMatrix();

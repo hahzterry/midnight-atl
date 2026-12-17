@@ -43393,11 +43393,13 @@ class InstanceNode extends Node {
 
 			const instanceAttribute = instanceMesh.instanceMatrix;
 
-			// Both WebGPU and WebGL backends have UBO max limited to 64kb. Matrix count number bigger than 1000 ( 16 * 4 * 1000 = 64kb ) will fallback to attribute.
+			// Midnight Shift: WebGL 2 can have a 16 KiB uniform block limit.
+			// Size the matrix buffer for capacity, independent of the live draw count.
+			const maxMatrices = builder.renderer.backend.isWebGLBackend ? 256 : 1000;
 
-			if ( instanceMesh.count <= 1000 ) {
+			if ( instanceAttribute.count <= maxMatrices ) {
 
-				instanceMatrixNode = buffer( instanceAttribute.array, 'mat4', Math.max( instanceMesh.count, 1 ) ).element( instanceIndex );
+				instanceMatrixNode = buffer( instanceAttribute.array, 'mat4', Math.max( instanceAttribute.count, 1 ) ).element( instanceIndex );
 
 			} else {
 
@@ -50272,7 +50274,7 @@ class RenderObject {
 
 		const index = this.getIndex();
 		const hasIndex = ( index !== null );
-		const instanceCount = geometry.isInstancedBufferGeometry ? geometry.instanceCount : ( object.count > 1 ? object.count : 1 );
+		const instanceCount = geometry.isInstancedBufferGeometry ? geometry.instanceCount : ( object.isInstancedMesh || object.count > 1 ? object.count : 1 );
 
 		if ( instanceCount === 0 ) return null;
 
@@ -50427,7 +50429,8 @@ class RenderObject {
 
 		}
 
-		if ( object.count > 1 ) {
+		// Midnight Shift: a batch with one visible vehicle still has its own transforms.
+		if ( object.isInstancedMesh || object.count > 1 ) {
 
 			// TODO: https://github.com/mrdoob/three.js/pull/29066#issuecomment-2269400850
 
@@ -69329,7 +69332,7 @@ class Backend {
 
 		const { object, geometry } = renderObject;
 
-		return geometry.isInstancedBufferGeometry ? geometry.instanceCount : ( object.count > 1 ? object.count : 1 );
+		return geometry.isInstancedBufferGeometry ? geometry.instanceCount : ( object.isInstancedMesh || object.count > 1 ? object.count : 1 );
 
 	}
 

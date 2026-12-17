@@ -62,6 +62,16 @@ export function createEnvironment(scene) {
     const sign=['#fc5144','#dee8fa','#f4b57d','#84bcba'][Math.floor(random()*4)];
     ctx.fillStyle=sign;ctx.fillRect(x,112,2+random()*3,17);ctx.globalAlpha=.37;ctx.fillRect(x,134,3,20+random()*25);ctx.globalAlpha=1;x+=w;
   }
+  // Long shop fluorescents and their softer bounce below the horizon give
+  // the curved fenders and carbon edges a broad highlight between sign glints.
+  for(let i=0;i<14;i++){
+    const x=i*55,w=24+random()*27,y=102+random()*16;
+    const colour=i%4===0?'#ff4235':i%3===0?'#ffe6c3':'#f6ffff';
+    ctx.fillStyle=colour;
+    ctx.globalAlpha=.86;ctx.fillRect(x,y,w,3);
+    ctx.globalAlpha=.38;ctx.fillRect(x,y+4,w,1);
+    ctx.globalAlpha=.19;ctx.fillRect(x,248-y,w,7);ctx.globalAlpha=1;
+  }
   const env=new T.CanvasTexture(probe);env.mapping=T.EquirectangularReflectionMapping;env.colorSpace=T.SRGBColorSpace;scene.environment=env;scene.environmentIntensity=.85;
   return {env,update(dt,player){sphere.position.set(player.x,0,player.z);sphere.rotation.y+=dt*.002;}};
 }
@@ -77,7 +87,7 @@ export function createRain(scene) {
   geo.setAttribute('position',attr);
   const mat=new T.LineBasicMaterial({color:0xbfd1df,transparent:true,depthWrite:false});
   const lines=new T.LineSegments(geo,mat);
-  lines.frustumCulled=false;lines.renderOrder=8;scene.add(lines);
+  lines.layers.set(1);lines.frustumCulled=false;lines.renderOrder=8;scene.add(lines);
   const wrap=v=>v-36*Math.floor(v/36+.5);
   return (time,wet,cam,p)=>{
     lines.visible=wet>.12;
@@ -98,7 +108,7 @@ export function createRain(scene) {
       positions[k+5]=positions[k+2]+(p.vz+.8)*trail;
     }
     geo.setDrawRange(0,visible*2);
-    mat.opacity=.095+.115*wet;
+    mat.opacity=.109+.123*wet;
     attr.needsUpdate=true;
   };
 }
@@ -122,9 +132,12 @@ function asphaltField(){
   return field;
 }
 
-export function createRoadMirror(scene,city) {
+export function createRoadMirror(scene,city,camera) {
   const target=new T.Object3D();target.rotation.x=-Math.PI/2;target.position.y=.012;scene.add(target);
   const mirror=T.reflector({target,resolution:.43,bounces:false});
+  // Don't shade rain, road overlays, contact shadows and tyre spray twice.
+  const layers=mirror.getVirtualCamera(camera).layers;
+  layers.set(0);
   const amount=T.uniform(.6),clock=T.uniform(0),field=asphaltField();
   const world=T.positionWorld.xz;
   const base=T.texture(field,world.mul(T.vec2(.027,.012)));
@@ -132,7 +145,7 @@ export function createRoadMirror(scene,city) {
   const grain=base.rg.sub(.5).add(ripple.rg.sub(.5).mul(amount));
   const pooling=base.b.mul(1.73).sub(.34).clamp(.06,1);
   const grit=T.texture(field,world.mul(.38));
-  const slope=grain.mul(T.vec2(.005,.017)).add(grit.rg.sub(.5).mul(T.vec2(.004,.024)))
+  const slope=grain.mul(T.vec2(.005,.019)).add(grit.rg.sub(.5).mul(T.vec2(.006,.029)))
     .mul(T.float(1.12).sub(pooling.mul(.82)));
   mirror.uvNode=T.screenUV.flipX().add(slope);
   const fresnel=T.float(1).sub(T.normalView.dot(T.positionViewDirection).abs()).pow(2.1);
@@ -142,7 +155,9 @@ export function createRoadMirror(scene,city) {
     .mul(fresnel.mul(.69).add(.125)).mul(amount).clamp(0,.91);
   const b=city.bounds,mesh=new T.Mesh(new T.PlaneGeometry(b.maxX-b.minX,b.maxZ-b.minZ),material);
   mesh.position.set((b.minX+b.maxX)/2,.012,(b.minZ+b.maxZ)/2);mesh.rotation.x=-Math.PI/2;mesh.renderOrder=0;scene.add(mesh);
-  return (wet,on,time=0)=>{
+  mesh.layers.set(1);
+  return (wet,on,time=0,cinema=false)=>{
+    if(cinema)layers.enable(2);else layers.disable(2);
     amount.value=wet;clock.value=time*.017;
     mesh.visible=on&&wet>.15;
   };
@@ -152,21 +167,44 @@ function lightTexture() {
   const c=document.createElement('canvas');c.width=c.height=96;const ctx=c.getContext('2d');
   const g=ctx.createRadialGradient(48,48,0,48,48,48);g.addColorStop(0,'#ffffffff');g.addColorStop(.3,'#ffffffad');g.addColorStop(.7,'#ffffff39');g.addColorStop(1,'#ffffff00');ctx.fillStyle=g;ctx.fillRect(0,0,96,96);return new T.CanvasTexture(c);
 }
+// Low-angle headlamps spread into a broad beam with a soft cut-off. Light
+// from the four rear lamps scatters in the water film on the tarmac. Use
+// world UVs so the grain stays on the road when the vehicle steers or slides.
 export function carLighting(scene) {
-  const rig=new T.Group();scene.add(rig);const tex=lightTexture();
-  const patch=(x,z,w,d,color,opacity,additive)=>{
-    const m=new T.Mesh(new T.PlaneGeometry(w,d),new T.MeshBasicMaterial({map:tex,color,transparent:true,opacity,depthWrite:false,blending:additive?T.AdditiveBlending:T.NormalBlending}));
-    m.rotation.x=-Math.PI/2;m.position.set(x,.047,z);m.renderOrder=3;rig.add(m);return m;
-  };
-  patch(0,.05,2.8,5.7,0x000000,.39,false);
-  const a=patch(-.72,3.25,1.1,4.7,0xff1c0e,.4,true), b=patch(.72,3.25,1.1,4.7,0xff1c0e,.4,true);
-  patch(-.58,-6.5,2.8,11,0xc6ddef,.27,true);patch(.58,-6.5,2.8,11,0xc6ddef,.27,true);
-  const head=new T.SpotLight(0xdceaff,105,45,.49,.6,1.4);head.position.set(0,.7,-1.8);head.target.position.set(0,0,-20);rig.add(head,head.target);
+  const rig=new T.Group();scene.add(rig);
+  const field=asphaltField(), world=T.positionWorld.xz;
+  const grit=T.texture(field,world.mul(.93)).r;
+  const rough=T.texture(field,world.mul(.175)).g;
+  const wetness=T.uniform(0),brake=T.uniform(0),reverse=T.uniform(0);
+  const strip=(distance,radius)=>T.float(1).sub(distance.abs().div(radius)).max(0).pow(2);
+  function wash(z,width,depth,colour,intensity){
+    const material=new T.MeshBasicNodeMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending});
+    material.colorNode=colour;
+    material.opacityNode=intensity;
+    const mesh=new T.Mesh(new T.PlaneGeometry(width,depth),material);
+    mesh.rotation.x=-Math.PI/2;mesh.position.set(0,.046,z);mesh.renderOrder=3;
+    mesh.layers.set(1);
+    rig.add(mesh);
+  }
+  const u=T.uv().x.sub(.5).abs(),v=T.uv().y;
+  const track=rough.sub(.5).mul(.14).add(grit.sub(.5).mul(.087));
+  const x=u.mul(3.5).add(track);
+  const distance=v.oneMinus();
+  const spread=distance.mul(.26).add(.16);
+  const optics=strip(x.sub(.47),spread).add(strip(x.sub(.69),spread));
+  const scatter=grit.pow(4).mul(rough.mul(5).add(1)).add(.026);
+  const envelope=distance.mul(8).min(1).mul(v.pow(1.7));
+  const red=optics.mul(scatter).mul(wetness.mul(.64).add(.06)).add(strip(x.sub(.59),.85).mul(.033));
+  wash(4.33,3.5,4.82,T.mix(T.vec3(1,.015,.009),T.vec3(.79,.7,.62),reverse.mul(.63)),
+    red.mul(envelope).mul(brake.mul(2.4).add(1)));
+  const beam=strip(u.mul(11).sub(.64),v.mul(4.2).add(.97));
+  const throwLight=v.mul(6).min(1).mul(v.oneMinus().pow(1.25));
+  wash(-12.5,11,21,T.vec3(.73,.86,1),beam.mul(throwLight).mul(rough.mul(.09).add(grit.mul(.065))).mul(.83));
+  const head=new T.SpotLight(0xe6f2ff,87,45,.49,.6,1.4);
+  head.position.set(0,.7,-1.8);head.target.position.set(0,0,-20);rig.add(head,head.target);
   return (p,wet)=>{
-    rig.position.set(p.x,0,p.z);
-    rig.rotation.y=p.heading;
-    a.material.opacity=b.material.opacity=(.08+.38*wet)*(.91+1.1*p.brake);
-    a.scale.z=b.scale.z=.57+.7*wet;
+    rig.position.set(p.x,0,p.z);rig.rotation.y=p.heading;
+    wetness.value=wet;brake.value=p.brake;reverse.value=p.gear===-1?1:0;
   };
 }
 
@@ -179,11 +217,11 @@ export function createTyreEffects(scene) {
   for(let i=1;i<normals.length;i+=3)normals[i]=1;
   geo.setAttribute('normal',new T.BufferAttribute(normals,3));
   const rubber=new T.Mesh(geo,new T.MeshBasicMaterial({color:0x06080c,side:T.DoubleSide,transparent:true,opacity:.43,depthWrite:false}));
-  rubber.frustumCulled=false;rubber.renderOrder=4;scene.add(rubber);
+  rubber.layers.set(1);rubber.frustumCulled=false;rubber.renderOrder=4;scene.add(rubber);
   const mist=new T.InstancedMesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({
     map:lightTexture(),color:0xa8b3bd,transparent:true,opacity:.13,depthWrite:false,
   }),capacity);
-  mist.instanceMatrix.setUsage(T.DynamicDrawUsage);mist.frustumCulled=false;mist.renderOrder=6;scene.add(mist);
+  mist.layers.set(1);mist.instanceMatrix.setUsage(T.DynamicDrawUsage);mist.frustumCulled=false;mist.renderOrder=6;scene.add(mist);
   const matrix=new T.Object3D();let previous=null,cursor=0,points=0,delay=0;
   const wheel=(p,side)=>[p.x+Math.sin(p.heading)*1.32+Math.cos(p.heading)*side*.84,
     p.z+Math.cos(p.heading)*1.32-Math.sin(p.heading)*side*.84];

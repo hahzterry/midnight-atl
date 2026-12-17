@@ -1,6 +1,9 @@
 // Original procedural atlases provide the first frame while the local shop photography decodes.
 import * as THREE from 'three';
-import { addFacadeDetail } from './facade-detail.js';
+import { addFacadeDetail, localPhoto } from './facade-detail.js';
+import { fascia,girder,lightbox,serviceBay,signalLenses,weatherGlass } from './city-glass.js';
+
+const shopSheet=localPhoto(new URL('../media/storefronts.jpg',import.meta.url));
 
 export function seededRandom(seed) {
   return () => {
@@ -76,6 +79,9 @@ export function asphaltMaps() {
 export function facadeMaps() {
   const maps=[];
   for(let variant=0;variant<10;variant++) {
+    // Four elevations share the same source and the same GPU draw.
+    const duplicate={4:0,6:1,7:2,9:3}[variant];
+    if(duplicate!==undefined){maps.push(maps[duplicate]);continue;}
     const c=canvas(256,512), rng=seededRandom(24+variant*7);
     const glass=variant%3!==0, palette=[
       ['#303640','#101a28','#586479'],['#202b3b','#112033','#4d5b72'],
@@ -147,27 +153,21 @@ function atlas(w,h,cols,rows,paint) {
 }
 
 export function signs() {
-  const vertical=atlas(128,512,6,4,(c,i,w,h)=>{
-    const [name,en,bg,fg]=stores[i];
-    fill(c,'#19212b',0,0,w,h); fill(c,bg,4,5,w-8,h-10);
-    c.strokeStyle=fg;c.lineWidth=2;c.strokeRect(9,10,w-18,h-20);
-    c.textAlign='center';c.textBaseline='middle';
-    const chars=Array.from(name), charSize=Math.min(82,340/chars.length);
-    c.fillStyle=fg;c.font='800 '+charSize+'px '+jp;
-    chars.forEach((ch,j)=>c.fillText(ch,w*.5,61+(j+.5)*339/chars.length));
-    fill(c,fg,15,36,w-30,2);fill(c,fg,16,417,w-32,2);
-    c.font='bold 10px sans-serif';c.fillText(en.split(' ')[0],w*.5,449,104);
-    c.font='bold 13px sans-serif';c.fillText((i+1)+' F',w*.5,476);
-  });
-  const horizontal=atlas(384,96,4,6,(c,i,w,h)=>{
-    const [name,en,bg,fg]=stores[i];
-    fill(c,'#1b222c',0,0,w,h);fill(c,bg,2,2,w-4,h-4);
-    c.textAlign='center';c.textBaseline='middle';c.fillStyle=fg;
-    c.font='bold 43px '+jp;c.fillText(name,w/2,36,w-34);
-    c.font='bold 13px sans-serif';c.fillText(en,w/2,74);
-    fill(c,fg,13,65,44,2);fill(c,fg,w-57,65,44,2);
-  });
-  const shop=atlas(512,256,4,4,(c,i,w,h)=>{
+  const vertical=atlas(128,512,6,4,(c,i,w,h)=>lightbox(c,w,h,i,stores[i],seededRandom(i+113)));
+  const horizontal=atlas(576,76,4,6,(c,i,w,h)=>fascia(c,w,h,i,stores[i],seededRandom(i+212)));
+  const W=768,H=208;
+  const shop=atlas(W,H,4,3,(c,i)=>{
+    if(i>=8){
+      for(let k=0;k<2;k++){
+        c.save();c.translate(k*W*.5,0);
+        serviceBay(c,W/2,H,(i-8)*2+k,seededRandom(i*17+k));
+        c.restore();
+      }
+      return;
+    }
+    if(shopSheet?.complete&&shopSheet.naturalWidth)return;
+    const w=512,h=256;
+    c.scale(W/w,H/h);
     const rng=seededRandom(124+i), mode=i%4;
     const warm=mode!==2&&mode!==3;
     const tint=warm?'#ffe0a4':'#d2e6e4';
@@ -244,25 +244,36 @@ export function signs() {
     }
     fill(c,'#49494a',0,227,w,29);fill(c,'#9a9690',0,228,w,2);
   });
-  // The lower half of the atlas keeps its illustrated interiors for civic buildings and galleries.
-  // Each named business uses the same tile for every camera, reflection and level of detail.
-  const shopTiles = [11,4,7,6,1,0,2,0,4,3,10,15,9,7,2,10,1,0,4,5,2,3,10,2];
-  const shopRect = shop.rect;
-  shop.rect = (store) => shopRect(shopTiles[store] ?? 8);
-  if (typeof Image !== 'undefined') {
-    const photo = new Image();
-    photo.onload = () => {
-      const dest = shop.map.image.getContext('2d');
-      const tileWidth = photo.naturalWidth / 2, tileHeight = photo.naturalHeight / 4;
-      for (let i = 0; i < 8; i++) {
-        // Inset the source crop so dark window frames meet cleanly at the edges.
-        dest.drawImage(photo, (i % 2) * tileWidth + 3, Math.floor(i / 2) * tileHeight + 2,
-          tileWidth - 6, tileHeight - 4, (i % 4) * 512, Math.floor(i / 4) * 256, 512, 256);
+  const shopTiles=[2,4,7,6,1,7,2,0,4,3,1,6,3,7,2,1,1,0,4,5,2,3,1,2];
+  const tile=shop.rect;
+  shop.rect=store=>tile(shopTiles[store]??4);
+  shop.bay=i=>{
+    const [l,b,r,t]=tile(8+Math.floor(i/2)),mid=(l+r)/2;
+    return i%2?[mid+.001,b,r,t]:[l,b,mid-.001,t];
+  };
+  function install(){
+    const c=shop.map.image.getContext('2d');
+    const w=shopSheet.naturalWidth/2,h=shopSheet.naturalHeight/4;
+    for(let i=0;i<8;i++){
+      c.save();c.translate((i%4)*W,Math.floor(i/4)*H);
+      c.drawImage(shopSheet,(i%2)*w+3,Math.floor(i/2)*h+2,w-6,h-4,0,0,W,H);
+      // The underside of a projecting canopy and vertical streaks of sky in glass.
+      const shade=c.createLinearGradient(0,0,0,H);
+      shade.addColorStop(0,'#03040a92');shade.addColorStop(.15,'#020a1100');
+      shade.addColorStop(.76,'#07101400');shade.addColorStop(1,'#04080880');
+      fill(c,shade,0,0,W,H);
+      const rng=seededRandom(641+i);
+      for(let j=0;j<6;j++){
+        const x=rng()*W;
+        fill(c,gradient(c,['#c2dcec00','#a8d6f421','#c9e9ef00'],x,0,52,0),x,0,52,H);
       }
-      shop.map.needsUpdate = true;
-    };
-    photo.src = new URL('../media/storefronts.jpg', import.meta.url).href;
+      weatherGlass(c,W,H,rng,113);
+      c.restore();
+    }
+    shop.map.needsUpdate=true;
   }
+  if(shopSheet?.complete&&shopSheet.naturalWidth)install();
+  else shopSheet?.addEventListener('load',install,{once:true});
   function pickInk(rng){
     return ['#797367','#a9785a','#c3ad7e','#727a79','#708786','#9d5a56','#6f687a','#b69c83','#9ea082'][Math.floor(rng()*9)];
   }
@@ -292,14 +303,17 @@ export function signs() {
     fill(c,i===3?'#403e43':'#f4e6bf',24,157,122,2);
     c.font='bold 11px sans-serif';c.fillText('新宿  •  TOKYO     JAPAN',24,358);
   });
-  const road=atlas(512,192,2,2,(c,i,w,h)=>{
-    fill(c,'#2d6682',0,0,w,h); c.strokeStyle='#c9e4e5';c.lineWidth=4;c.strokeRect(4,5,w-8,h-10);
+  const road=atlas(512,192,2,3,(c,i,w,h)=>{
+    if(i===4)return signalLenses(c,w,h,seededRandom(55));
+    if(i===5)return girder(c,w,h,seededRandom(84));
+    fill(c,gradient(c,['#16334d','#396787','#203950'],0,0,w,0),0,0,w,h); c.strokeStyle='#c9e4e5';c.lineWidth=4;c.strokeRect(4,5,w-8,h-10);
     c.fillStyle='#eaf4e9';c.textAlign='left';c.font='600 38px '+jp;
     c.fillText(i%2?'銀座   港区':'新宿   渋谷',35,71);
     c.font='22px sans-serif';c.fillText(i%2?'Ginza     Minato':'Shinjuku    Shibuya',35,111);
     c.font='bold 22px sans-serif';c.fillText('C1   '+ (i+1)+'00 m',35,161);
     c.lineWidth=13;c.lineCap='square';c.strokeStyle='#e1efe9';
     c.beginPath();c.moveTo(432,136);c.lineTo(432,50);c.moveTo(396,86);c.lineTo(432,49);c.lineTo(467,86);c.stroke();
+    weatherGlass(c,w,h,seededRandom(2819+i),192);
   });
   const vending=atlas(192,320,2,1,(c,i,w,h)=>{
     const bg=i?'#d7d9d6':'#af3834',random=seededRandom(154+i);
@@ -321,6 +335,7 @@ export function signs() {
     c.font='bold 8px sans-serif';c.fillText('COLD DRINKS',15,228);
     fill(c,'#44494b',17,265,w-34,30);fill(c,'#282f34',22,270,w-44,17);
     fill(c,'#777e7d',22,289,w-44,2);
+    weatherGlass(c,w,h,random);
   });
   return {vertical,horizontal,shop,road,bill,vending};
 }

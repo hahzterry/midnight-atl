@@ -127,11 +127,13 @@ function streetPlan(city) {
   return {canvas,x,z,width,height};
 }
 
+export const hotelRow={name:'Kabukichō',x:-72.7,z:28,heading:0};
 export const destinations=[
   {name:'Shinjuku Station',x:3,z:38,heading:0},
   {name:'Eastern Canal',x:242,z:-165,heading:-Math.PI/2},
   {name:'West Wheel',x:-201,z:51,heading:Math.PI/2},
-  {name:'Radio Tower',x:3,z:-277,heading:0}
+  {name:'Radio Tower',x:3,z:-277,heading:0},
+  hotelRow
 ];
 
 export function district({x,z}) {
@@ -139,6 +141,7 @@ export function district({x,z}) {
   if(x<-190)return 'West Park';
   if(z<-226)return 'Tower District';
   if(z>146)return 'South Loop';
+  if(Math.abs(x+72)<12&&z>=-168&&z<=120)return hotelRow.name;
   if(x<-40)return 'Nishi-Shinjuku';
   if(x>40)return 'Higashi-Shinjuku';
   return z<-130?'North Shinjuku':'Shinjuku';

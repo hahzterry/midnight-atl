@@ -25,7 +25,7 @@ function geometryFor(variant, low) {
   if (geometryCache.has(key)) return geometryCache.get(key);
   const isHikari = variant === 'fastback';
   const model = isHikari ? fastback : coupe;
-  const plate = !low && lampMap(isHikari);
+  const plate = lampMap(isHikari, low);
   const {batches,finishes} = model;
   const buffer = unpack(model);
   const groups = new Map();
@@ -39,8 +39,8 @@ function geometryFor(variant, low) {
     if (finish === 'paint') shader = 'paint';
     else if (finish === 'glass' || finish === 'rearGlass') shader = low ? 'glass' : finish;
     else if (finish === 'rubber') shader = 'rubber';
-    else if (finish === 'stop' || (!low && !isHikari && finish === 'redLens' && mount === 'body')) shader = 'stop';
-    else if (plate && finish === 'plate') shader = 'lamp';
+    else if (finish === 'stop' || (!isHikari && finish === 'redLens' && mount === 'body')) shader = 'stop';
+    else if ((plate && finish === 'plate') || (!low && (finish === 'reverse' || finish === 'centreStop'))) shader = 'lamp';
     else if (finishes[finish][3] > .5) shader = 'lamp';
     else if (low && mount === 'wheel') shader = 'trim';
     else if (finishes[finish][1] > .68) shader = 'metal';
@@ -48,6 +48,8 @@ function geometryFor(variant, low) {
     if (!groups.has(id)) groups.set(id, {mount, shader, p: [], n: [], c: [], uv: [], traces: [], ids: []});
     const data = groups.get(id);
     const base = data.p.length / 3;
+    if (!low && finish === 'reverse') data.reverse = [base,base+count];
+    if (!low && finish === 'centreStop') data.brake = [base,base+count];
     const tint = finishColor(finishes[finish][0]);
     let cursor = offset;
     for (let i = 0; i < count; i++, cursor += 9) {
@@ -57,15 +59,20 @@ function geometryFor(variant, low) {
       data.p.push(x,y,z);
       const nx = buffer.getInt8(cursor + 6) / 127, ny = buffer.getInt8(cursor + 7) / 127, nz = buffer.getInt8(cursor + 8) / 127;
       data.n.push(nx,ny,nz);
-      if (!low && (shader === 'paint' || shader === 'glass' || shader === 'rearGlass')) {
-        // A seamless planar projection per major surface keeps beads round at this scale.
+      if (!low && mount==='body' && shader!=='stop' && shader!=='lamp') {
+        // Keep body UVs even on trim. Their layout isolates the shader cache
+        // from single-instance traffic batches in the r169 WebGPU renderer.
+        // Project each major surface separately to keep water beads round.
         const ax=Math.abs(nx), ay=Math.abs(ny), az=Math.abs(nz);
         if (ay > ax && ay > az) data.uv.push(x/.50,z/.50);
         else if (ax > az) data.uv.push(z/.50,y/.50);
         else data.uv.push(x/.50,y/.50);
-        if (shader === 'rearGlass') data.traces.push((x+0.725)/1.45,(z-.68)/.65);
+        if (shader === 'rearGlass') {
+          const halfWidth=z<=1.16 ? .594+(z-.68)*.057/.48 : .651+(z-1.16)*.038/.17;
+          data.traces.push(.5 + x/(2*halfWidth),(z-.68)/.65);
+        }
       }
-      if (!low && shader === 'stop') {
+      if (shader === 'stop') {
         if (isHikari) {
           // The blade and return strips are exported in paired edge vertices.
           // Read their order per pair, as the two halves have opposite winding.
@@ -74,27 +81,34 @@ function geometryFor(variant, low) {
           data.uv.push(Math.abs(x) / .857, upper ? 1 : 0);
         } else {
           // Map the moulded front and each separate lens ring in the same local space.
-          const outer = Math.abs(x) > .534;
-          const radius = outer ? .096 : .086;
-          const distance = Math.abs(x) - (outer ? .655 : .416);
-          data.uv.push(.5 + distance / (2 * radius), .5 + (y - .657) / (2 * radius));
+          const outer = Math.abs(x) > .568;
+          const radius = outer ? .096 : .089;
+          const distance = Math.abs(x) - (outer ? .681 : .458);
+          data.uv.push(.5 + distance / (2 * radius), .5 + (y - .654) / (2 * radius));
         }
         data.c.push(1, 1, 1);
       } else if (plate && shader === 'lamp') {
         if (finish === 'plate') {
-          const centre = isHikari ? .466 : .46;
+          const centre = isHikari ? .466 : .425;
           data.uv.push(.5 + x * (448 / 512) / .337, .515625 + (y - centre) * (200 / 256) / .151);
-          data.c.push(.66, .66, .66);
+          data.c.push(.52, .5, .49);
         } else {
           data.uv.push(.024, .96);
           data.c.push(tint.r, tint.g, tint.b);
         }
       } else if (shader === 'paint') {
-        // Occlusion under the sill and arch lips; preserve the crown highlights.
-        const sill = THREE.MathUtils.smoothstep(y, .15, .70);
+        // Bake broad ambient occlusion into vertex colours below the rocker,
+        // along the plate pocket and inside the fender folds.
+        const sill = THREE.MathUtils.smoothstep(y, .14, .50);
         const lip = Math.max(0, -ny);
-        const value = (.57 + .43 * sill) * (1 - lip * .42);
-        data.c.push(value, value, value);
+        const pocket = !isHikari && z>2.22 && y<.51 && Math.abs(x)<.21;
+        const value = (.57 + .43*sill)*(1 - lip*.46)*(pocket ? .46 : 1);
+        data.c.push(value,value,value);
+      } else if (finish === 'polished' || finish === 'titanium') {
+        // The rolled lip and turned barrel catch light most strongly on their
+        // outer shoulders. Keep the separate sooted bore in shadow.
+        const exposed = finish === 'polished' ? 1.36 : .72+.61*Math.abs(nx);
+        data.c.push(tint.r*exposed,tint.g*exposed,tint.b*exposed);
       } else if (finish === 'rubber' && mount === 'wheel') {
         const tread = Math.abs(x) < .114;
         const groove = tread && Math.hypot(y, z) < .344;
@@ -104,7 +118,7 @@ function geometryFor(variant, low) {
     }
     for (let j = 0; j < indexCount; j++) data.ids.push(base + buffer.getUint16(cursor + 2*j, true));
   }
-  const parts = Array.from(groups.values(), ({mount,shader,p,n,c,uv,traces,ids}) => {
+  const parts = Array.from(groups.values(), ({mount,shader,p,n,c,uv,traces,ids,reverse,brake}) => {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
     geo.setAttribute('normal',new THREE.Float32BufferAttribute(n,3));
@@ -113,7 +127,7 @@ function geometryFor(variant, low) {
     if (traces.length) geo.setAttribute('uv1',new THREE.Float32BufferAttribute(traces,2));
     geo.setIndex(ids);
     geo.computeBoundingSphere();
-    return {mount,shader,geo};
+    return {mount,shader,geo,reverse,brake};
   });
   geometryCache.set(key,parts);
   return parts;
@@ -159,10 +173,12 @@ function finishTextures() {
     const trace=(v+.006*(1-(u-.5)**2*4))*11.2;
     const bus=(u>.079&&u<.084)||(u>.916&&u<.921);
     const wire=u>.08&&u<.92&&v>.075&&v<.93&&(Math.abs(trace-Math.round(trace))<.020||bus);
-    const edge=Math.min(v,1-v);
-    let rgb=[255,255,255],alpha=174;
+    const edge=Math.min(v,1-v,u*2,(1-u)*2);
+    // The printed sun band tapers into a matrix of ceramic dots.
+    const dot=Math.hypot((x%6)-2.5,(y%6)-2.5);
+    let rgb=[255,255,255],alpha=214;
     if (wire) {rgb=[202,151,105];alpha=241;}
-    else if (edge<.035) {rgb=[48,51,49];alpha=255;}
+    else if (edge<.038 || dot<(.09-edge)*62) {rgb=[48,51,49];alpha=255;}
     mask[i]=rgb[0];mask[i+1]=rgb[1];mask[i+2]=rgb[2];mask[i+3]=alpha;
   }
   heaterMap=new THREE.DataTexture(mask,w,h);heaterMap.channel=1;
@@ -177,36 +193,36 @@ function makeMaterials(color,low,isHikari) {
   });
   const clearGlass = new THREE.MeshPhysicalMaterial({
     vertexColors:true, side:THREE.FrontSide, transparent:true, depthWrite:false,
-    color:0x99b1ba, opacity:.64, metalness:.075, roughness:.048, ior:1.52,
+    color:0x809699, opacity:.81, metalness:.075, roughness:.048, ior:1.52,
     clearcoat:1, clearcoatRoughness:.044, normalMap:low?null:wetNormals,
-    envMapIntensity:1.8, userData:{probeIntensity:2.05},
+    envMapIntensity:1.8, userData:{glazing:!low},
   });
   const rearGlass=clearGlass.clone();
-  if (!low) {rearGlass.map=heaterMap;rearGlass.opacity=.81;}
+  if (!low) {rearGlass.map=heaterMap;rearGlass.opacity=.90;}
   const flake = low ? null : clearcoatMap();
   return {
     paint: new THREE.MeshPhysicalMaterial({
       color, vertexColors:true, side:THREE.DoubleSide,
-      metalness:.72, roughness:.246, clearcoat:1, clearcoatRoughness:.079,
+      metalness:low ? .72 : .63, roughness:.246, clearcoat:1, clearcoatRoughness:.079,
       metalnessMap:flake, roughnessMap:flake, clearcoatNormalMap:low?null:wetNormals,
-      envMapIntensity:1.6, userData:{probeIntensity:1.9},
+      envMapIntensity:1.87, userData:{coachwork:!low},
     }),
     rearGlass,
-    trim: finish({roughness:.36,metalness:.36,userData:{probeIntensity:1.17}}),
-    rubber: finish({roughness:.78,metalness:.015,userData:{probeIntensity:.73}}),
-    metal: finish({roughness:.23,metalness:.81,envMapIntensity:1.26,userData:{probeIntensity:1.48}}),
+    trim: finish({roughness:.32,metalness:.36,envMapIntensity:1.67}),
+    rubber: finish({roughness:.78,metalness:.015}),
+    metal: finish({roughness:.215,metalness:.69,envMapIntensity:1.69}),
     glass: clearGlass,
     stop: new THREE.MeshBasicMaterial({
-      vertexColors:true, map:low?null:opticMap(isHikari), side:THREE.DoubleSide, toneMapped:false,
+      vertexColors:true, map:opticMap(isHikari), side:THREE.DoubleSide, toneMapped:false,
     }),
     lamp: new THREE.MeshBasicMaterial({
-      vertexColors:true, map:low?null:lampMap(isHikari),
+      vertexColors:true, map:lampMap(isHikari,low),
       color:new THREE.Color(1.5,1.5,1.5), side:THREE.DoubleSide, toneMapped:false,
     }),
   };
 }
 
-// A local analytic falloff is shared by the road wash and lamp halation.
+// Local falloff for the rear lamps. The street light rig handles road illumination.
 let softDisc;
 function falloffMap() {
   if (softDisc) return softDisc;
@@ -229,8 +245,7 @@ function lightPatch(color,opacity,additive) {
   return new THREE.MeshBasicMaterial({ color, map:falloffMap(), transparent:true, opacity,
     depthWrite:false, toneMapped:false, blending:additive ? THREE.AdditiveBlending : THREE.NormalBlending });
 }
-// Pack all quads sharing a light source into one static draw. Brake glow
-// remains attached to the sprung body while reflected light sits on the road.
+// Pack all quads sharing a light source into one static draw.
 function lightGeometry(rects, ground=false) {
   const positions=[],uv=[],indices=[];
   for (const [x,y,z,width,height,angle=0] of rects) {
@@ -254,10 +269,8 @@ function lightGeometry(rects, ground=false) {
 }
 
 const shadowGeometry=lightGeometry([[0,.039,0,2.92,5.84]],true);
-const headGeometry=lightGeometry([-1,1].map(s=>[s*.69,.04,-5.65,2.36,8.13,-s*.047]),true);
-const reflectionGeometry=lightGeometry([-1,1].map(s=>[s*.54,.042,2.71,.88,2.15]),true);
 const ringGeometry=lightGeometry([-1,1].flatMap(s=>
-  [.416,.655].map(x=>[s*x,.654,2.29,.465,.465])));
+  [.458,.681].map(x=>[s*x,.654,2.292,.424,.424])));
 const bladeGeometry=lightGeometry([-1,1].flatMap(s=>[
   [s*.397,.75,2.282,1.20,.24],[s*.706,.737,2.286,.48,.32],
 ]));
@@ -275,8 +288,16 @@ export function createCar(options = {}) {
   const mats = makeMaterials(options.color ?? paint[variant],low,isHikari);
   const wheels = [];
   const calipers = [];
-  for (const {mount,shader,geo} of geometryFor(variant,low)) {
-    if (mount==='body') body.add(new THREE.Mesh(geo,mats[shader]));
+  // Update the private lamp batch only on switching reverse and brake lights.
+  let lamps, reverseRange, brakeRange, reversing=false, brakingLight=false;
+  for (const {mount,shader,geo,reverse,brake} of geometryFor(variant,low)) {
+    if (reverse || brake) {
+      lamps=geo.clone();
+      reverseRange=reverse;
+      brakeRange=brake;
+      body.add(new THREE.Mesh(lamps,mats[shader]));
+    }
+    else if (mount==='body') body.add(new THREE.Mesh(geo,mats[shader]));
     else {
       const mesh=new THREE.InstancedMesh(geo,mats[shader],4);
       // Bounds cover the full car and the wheel's complete steering sweep.
@@ -295,15 +316,10 @@ export function createCar(options = {}) {
   const shadow=new THREE.Mesh(shadowGeometry,contact);
   shadow.renderOrder=2;
   group.add(shadow);
-  let halo, reflected, wash;
+  let halo;
   if (!low) {
     halo=effect(0xff2622,.13);
     body.add(new THREE.Mesh(isHikari ? bladeGeometry : ringGeometry,halo));
-    reflected=effect(0xe51e20,.075);
-    const headwash=effect(0xd2e5f8,.09);
-    wash=new THREE.Group();
-    wash.add(new THREE.Mesh(reflectionGeometry,reflected),new THREE.Mesh(headGeometry,headwash));
-    group.add(wash);
   }
   const transform=new THREE.Object3D();
   transform.rotation.order='YXZ';
@@ -334,31 +350,41 @@ export function createCar(options = {}) {
     for (const mesh of wheels) mesh.instanceMatrix.needsUpdate=true;
     for (const mesh of calipers) mesh.instanceMatrix.needsUpdate=true;
     shadow.position.y=-y;
-    if (wash) {
-      wash.position.y=-y;
-      wash.visible=gear!==undefined;
+    if (reverseRange && reversing !== (gear === -1)) {
+      reversing=gear===-1;
+      const colors=lamps.getAttribute('color');
+      const value=reversing ? 1.1 : .033;
+      for (let j=reverseRange[0];j<reverseRange[1];j++) colors.setXYZ(j,value,value*1.04,value*1.1);
+      colors.needsUpdate=true;
     }
     const braking=THREE.MathUtils.clamp(Number(brake)||0,0,1);
+    if (brakeRange && brakingLight !== (braking>.03)) {
+      brakingLight=braking>.03;
+      const colors=lamps.getAttribute('color');
+      const value=brakingLight ? 3.4 : .081;
+      for (let j=brakeRange[0];j<brakeRange[1];j++) colors.setXYZ(j,value,value*.027,value*.015);
+      colors.needsUpdate=true;
+    }
     if (braking!==lastBrake) {
-      const level=1.61+braking*2.3;
+      const level=1.46+braking*2.7;
       mats.stop.color.setRGB(level,level,level);
-      if (halo) halo.opacity=.13+braking*.21;
+      if (halo) halo.opacity=.10+braking*.21;
       lastBrake=braking;
     }
   }
   function setWetness(value) {
     if (low) return;
     const wet=THREE.MathUtils.clamp(Number(value)||0,0,1);
-    reflected.opacity=(.04+.084*wet)*(1+lastBrake*1.7);
-    mats.paint.roughness=.284-.089*wet;
+    mats.paint.roughness=.279-.092*wet;
     mats.paint.clearcoatRoughness=.096-.051*wet;
-    mats.paint.clearcoatNormalScale.setScalar(wet*.26);
+    mats.paint.clearcoatNormalScale.setScalar(wet*.37);
     mats.rubber.roughness=.79-.27*wet;
     mats.trim.roughness=.39-.16*wet;
-    mats.glass.normalScale.setScalar(wet*.17);
-    mats.rearGlass.normalScale.setScalar(wet*.17);
+    mats.glass.normalScale.setScalar(wet*.23);
+    mats.rearGlass.normalScale.setScalar(wet*.23);
   }
   function dispose() {
+    lamps?.dispose();
     for (const mat of [...Object.values(mats),...effects]) mat.dispose();
     for (const mesh of [...wheels,...calipers]) mesh.dispose();
     group.removeFromParent();

@@ -14,6 +14,9 @@ export function createRacingLine(scene) {
   const arrow=new T.MeshBasicMaterial({map:new T.CanvasTexture(canvas),
     depthWrite:false,transparent:true,opacity:.77,side:T.DoubleSide,toneMapped:false});
   const markers=new T.InstancedMesh(new T.PlaneGeometry(1.06,1.55),arrow,21);
+  // Reserve the colour buffer even when the city loads in free roam.
+  markers.setColorAt(0,new T.Color(0x8aeef6));
+  markers.layers.set(1);
   markers.instanceMatrix.setUsage(T.DynamicDrawUsage);markers.frustumCulled=false;
   markers.renderOrder=5;group.add(markers);
   const poleMaterial=new T.MeshBasicMaterial({color:0xff452e,toneMapped:false});

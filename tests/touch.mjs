@@ -42,6 +42,10 @@ try {
     })
   }
   await controls()
+  await tap('atlas-open')
+  assert.equal(await page.locator('#places button').count(),5)
+  await page.getByRole('button',{name:/Kabukichō/}).tap()
+  await page.locator('#dialog').waitFor({state:'hidden'})
   await touch('throttle')
   await page.waitForFunction(()=>+document.getElementById('speed').textContent>=34)
   await touch('throttle','right')

@@ -1,6 +1,6 @@
 # Original image sources
 
-The three raster images below were generated for this project with the built-in ImageGen tool. The title screen uses a still image. The two texture sheets appear on geometry inside the live city. The Akari coupe and Hikari fastback each have an editable Blender scene and a mesh generator in this folder. [Free roam](../media/gameplay.jpg) and [Bayside Grand Tour](../media/bayside.jpg) are live Chrome screenshots at Cinematic quality. The car finishes, lighting, road surface, district landmarks and moving crowds are rendered by the game.
+The three raster images below were generated for this project with the built-in ImageGen tool. The title screen uses a still image. The two texture sheets appear on geometry inside the live city. The Akari coupe and Hikari fastback each have an editable Blender scene and a mesh generator in this folder. [Free roam](../media/gameplay.jpg), [the Kabukichō starting point](../media/kabukicho.jpg) and [Bayside Grand Tour](../media/bayside.jpg) are live Chrome screenshots at Cinematic quality. The car finishes, lighting, road surface, district landmarks and moving crowds are rendered by the game.
 
 ## Title image
 

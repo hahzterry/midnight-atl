@@ -1,14 +1,15 @@
 import * as THREE from 'three';
 import { seededRandom } from './city-textures.js';
+import { weatherGlass } from './city-glass.js';
 
 const japanese='"Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans CJK JP",sans-serif';
 const signs=[
-  ['新宿劇場','SHINJUKU','#ff473e'], ['食堂街','DINING','#ff974d'],
-  ['珈琲館','KISSA','#ffe1a6'], ['劇場通り','THEATRE','#ff5549'],
-  ['星空広場','STAR PLAZA','#7bcfff'], ['銀河映画','CINEMA','#c588ff'],
-  ['深夜音楽','ALL NIGHT','#ff6b97'], ['月光座','GEKKŌ','#ffd68f'],
-  ['東都百貨店','TŌTO','#8cd4ec'],['中央銀行','CHŪŌ','#7bebe0'],
-  ['新宿駅前','STATION','#ffffe3'],['電器市場','MARKET','#7eb4ff']
+  ['ホテル新宿館','SHINJUKU','#d7092e'], ['ホテル歌舞伎町','KABUKICHŌ','#bb0d29'],
+  ['中央珈琲館','KISSA','#ddebde'], ['新宿劇場','THEATRE','#a81424'],
+  ['星空広場','STAR PLAZA','#e3ebeb'], ['銀河映画','CINEMA','#523454'],
+  ['深夜音楽','ALL NIGHT','#962139'], ['月光座','GEKKŌ','#dfdac8'],
+  ['東都百貨店','TŌTO','#284761'],['中央銀行','CHŪŌ','#c5dfe0'],
+  ['新宿駅前','STATION','#ecebd8'],['電器市場','MARKET','#225260']
 ];
 
 function makeAtlas(width,height,columns,rows,draw) {
@@ -45,22 +46,34 @@ function neon(c,text,x,y,size,colour,maxWidth) {
 export function bladeAtlas() {
   return makeAtlas(128,640,6,2,(c,i,w,h)=>{
     const [name,en,tint]=signs[i];
-    c.fillStyle='#11141e';c.fillRect(0,0,w,h);
+    const hotel=i<2,light=[2,4,7,9,10].includes(i);
+    const ink=light?'#161a1e':'#fff6e7',r=seededRandom(i+612);
+    c.fillStyle='#12151b';c.fillRect(0,0,w,h);
+    c.fillStyle=tint;c.fillRect(4,4,w-8,h-8);
     const g=c.createLinearGradient(0,0,w,0);
-    g.addColorStop(0,'#000000');g.addColorStop(.48,tint+'42');g.addColorStop(1,'#000000');
-    c.fillStyle=g;
-    c.fillRect(3,4,w-6,h-8);
-    c.strokeStyle=tint;c.lineWidth=3;c.strokeRect(7,8,w-14,h-16);
-    c.fillStyle=tint;
-    for(let row=0;row<4;row++)for(const k of [0,1])c.fillRect(16+k*90,16+row*8,6,3);
-    c.font='bold 15px sans-serif';c.textAlign='center';
-    c.fillText(en,64,63,105);
-    c.fillRect(23,75,82,2);
-    const chars=[...name],cell=432/chars.length;
-    chars.forEach((ch,j)=>neon(c,ch,64,92+cell*(j+.5),Math.min(90,cell*.93),tint,99));
-    c.fillStyle=tint;c.fillRect(24,541,80,2);
-    c.font='bold 29px sans-serif';c.fillText((i%7+2)+'F',64,579);
-    c.font='bold 13px sans-serif';c.fillText('23:00–05:00',64,610);
+    g.addColorStop(0,'#26051086');g.addColorStop(.22,'#e9131c00');
+    g.addColorStop(.59,'#fff9e91a');g.addColorStop(.86,'#12061100');g.addColorStop(1,'#0d05238b');
+    c.fillStyle=g;c.fillRect(4,4,w-8,h-8);
+    c.textAlign='center';c.textBaseline='middle';
+    if(hotel){
+      // Large katakana, then a more closely set Minchō name on red acrylic.
+      c.font='600 96px '+japanese;c.fillStyle=ink;
+      for(let j=0;j<3;j++)c.fillText(name[j],64,75+j*106,101);
+      const size=i===0?85:69;
+      c.font='600 '+size+'px "Hiragino Mincho ProN","Yu Mincho",serif';
+      const letters=name.slice(3),start=482-size*(letters.length-1)/2;
+      for(let j=0;j<letters.length;j++)c.fillText(letters[j],64,start+size*j,97);
+    }else{
+      c.fillStyle=ink;
+      c.font='bold 14px sans-serif';c.fillText(en,64,51,105);
+      c.fillRect(18,74,92,1.5);
+      const chars=[...name],cell=442/chars.length;
+      c.font='600 '+Math.min(86,cell*.89)+'px '+japanese;
+      chars.forEach((ch,j)=>c.fillText(ch,64,87+cell*(j+.5),99));
+      c.fillStyle=light?'#a40f29':'#fff4df';c.font='bold 29px sans-serif';
+      c.fillText((i%7+2)+'F',64,577);
+    }
+    weatherGlass(c,w,h,r,188);
   });
 }
 
@@ -85,6 +98,45 @@ export function marqueeAtlas() {
       c.fillStyle=tint;
       for(let j=-1;j<=1;j++)c.fillRect(side-16,69+j*7,32,3);
     }
+  });
+}
+
+// Distant blocks have their haze baked into the glass, including warm
+// scattered street light at the foot of each tower.
+export function skylineAtlas(){
+  return makeAtlas(192,768,4,1,(c,i,w,h)=>{
+    const random=seededRandom(8841+i);
+    const haze=c.createLinearGradient(0,0,0,h);
+    haze.addColorStop(0,'#283541');haze.addColorStop(.62,'#364452');
+    haze.addColorStop(.86,'#495360');haze.addColorStop(1,'#877269');
+    c.fillStyle=haze;c.fillRect(0,0,w,h);
+    for(let j=0;j<27;j++){
+      const y=23+j*27,occupied=random();
+      c.fillStyle='#0e182247';c.fillRect(0,y,w,2);
+      for(let k=0;k<8;k++){
+        const x=5+k*23;
+        c.fillStyle='#1118274a';c.fillRect(x,y+2,20,19);
+        if(random()>occupied*.53+.09)continue;
+        const warm=random()>.55;
+        c.fillStyle=warm?'#f8b47565':'#92bdd555';c.fillRect(x,y+3,20,16);
+        c.fillStyle=warm?'#ffdaaa':'#d4e5ea';c.fillRect(x+2,y+3,15,2+random()*4);
+        c.fillStyle='#15233454';c.fillRect(x+10,y+3,1.5,16);
+      }
+    }
+    c.fillStyle='#121d2485';c.fillRect(0,0,w,18);
+    for(const x of [8,174]){
+      c.fillStyle='#fd4a35';c.fillRect(x,6,8,7);
+      c.fillStyle='#fff0d8';c.fillRect(x+2,6,4,3);
+    }
+    for(let k=0;k<7;k++){
+      c.fillStyle=random()>.5?'#ffac80':'#d4e5ee';
+      c.fillRect(5+k*27,h-19,17,8);
+    }
+    const fog=c.createLinearGradient(0,0,0,h);
+    fog.addColorStop(0,'#2633424d');fog.addColorStop(.72,'#42506180');
+    fog.addColorStop(.89,'#53606ba8');fog.addColorStop(.97,'#74676187');
+    fog.addColorStop(1,'#3b414ae8');
+    c.fillStyle=fog;c.fillRect(0,0,w,h);
   });
 }
 
@@ -142,9 +194,8 @@ export function roadAtlas() {
 
 // Ribbed paper lamps. The edge darkens toward the silhouette so the bulbs feel round from
 // both directions without spawning an expensive light for each pendant.
-export function lanternMap() {
-  const canvas=document.createElement('canvas');canvas.width=128;canvas.height=192;
-  const c=canvas.getContext('2d');
+function paperLantern(c) {
+  c.scale(2,256/192);
   const g=c.createLinearGradient(0,0,128,0);
   for(const [t,col] of [[0,'#762016'],[.19,'#e84320'],[.45,'#ffbf75'],[.68,'#fe7936'],[1,'#982416']])g.addColorStop(t,col);
   c.fillStyle=g;c.beginPath();c.ellipse(64,95,60,87,0,0,Math.PI*2);c.fill();
@@ -154,5 +205,33 @@ export function lanternMap() {
   c.fillText('酒',64,116);
   c.globalCompositeOperation='source-over';
   for(const y of [3,175]){c.fillStyle='#201c20';c.fillRect(35,y,58,14);}
-  const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;return map;
+}
+
+// The cutouts share an alpha-tested draw with the paper lanterns. Each crown
+// contains separate, intersecting clusters following the angles of its branches.
+export function canopyAtlas(){
+  return makeAtlas(256,256,2,2,(c,i)=>{
+    if(i===0){paperLantern(c);return;}
+    const random=seededRandom(851+i);
+    const leafColors=['#13201e','#18241d','#162420','#213127','#253329','#334031','#384437'];
+    for(let b=0;b<14;b++){
+      const angle=b*2.4,radius=23+random()*67;
+      const u=124+Math.cos(angle)*radius,v=123+Math.sin(angle)*radius*.94;
+      c.strokeStyle='#211f1f';c.lineWidth=1.86;
+      c.beginPath();c.moveTo(124,199);c.quadraticCurveTo(u+18,151,u,v);c.stroke();
+      for(let k=0;k<63;k++){
+        const a=random()*Math.PI*2,r=random()**.65*41;
+        const x=u+Math.sin(a)*r,y=v+Math.cos(a)*r;
+        if(x<9||x>245||y<10||y>244)continue;
+        const shade=Math.max(0,Math.min(6,Math.floor((140-y)/61+random()*5)));
+        c.fillStyle=leafColors[shade];
+        const size=5+random()*8;
+        c.beginPath();c.ellipse(x,y,size*.42,size,a,0,Math.PI*2);c.fill();
+        if(random()>.87){
+          c.fillStyle=i===2?'#815245':'#7c8b87';
+          c.fillRect(x,y,1.3+random()*2.4,1.6);
+        }
+      }
+    }
+  });
 }

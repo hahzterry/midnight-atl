@@ -6,7 +6,16 @@ const panels = [
   [.752, .025, .246, .890],
 ];
 
-const sheetUrl = new URL('../media/upper-facades.jpg', import.meta.url);
+// Start decoding during the title, before building the first driving frame.
+export function localPhoto(url){
+  if(typeof Image==='undefined')return null;
+  const img=new Image();
+  img.decoding='async';
+  img.src=url.href;
+  img.decode?.().catch(()=>{});
+  return img;
+}
+const sheet=localPhoto(new URL('../media/upper-facades.jpg',import.meta.url));
 
 // Every batch can render its generated facade immediately. The existing texture
 // object receives the photographic detail as soon as the local sheet decodes.
@@ -24,8 +33,7 @@ export function addFacadeDetail(maps) {
     return ctx;
   });
 
-  const sheet = new Image();
-  sheet.onload = () => {
+  function install(){
     panels.forEach(([left, top, width, height], index) => {
       const ctx = contexts[index];
       ctx.drawImage(sheet, left * sheet.width, top * sheet.height,
@@ -34,12 +42,8 @@ export function addFacadeDetail(maps) {
       detailMaps[index].repeat.set(1.2, 1.6);
       detailMaps[index].needsUpdate = true;
     });
-  };
-  sheet.src = sheetUrl.href;
-  // Retain two of the generated glass patterns amongst the tiled variations.
-  maps[4] = detailMaps[0];
-  maps[6] = detailMaps[1];
-  maps[7] = detailMaps[2];
-  maps[9] = detailMaps[3];
+  }
+  if(sheet.complete&&sheet.naturalWidth)install();
+  else sheet.addEventListener('load',install,{once:true});
   return maps;
 }

@@ -1,12 +1,13 @@
 {
   "name": "midnight-shift",
-  "version": "3.0.0",
+  "version": "4.0.0",
   "private": true,
   "type": "module",
   "scripts": {
     "start": "python3 -m http.server 4173 --bind 127.0.0.1",
     "test": "node --test tests/*.test.mjs",
     "test:browser": "node tests/browser.mjs",
+    "test:instances": "node tests/instances.mjs",
     "test:touch": "node tests/touch.mjs",
     "test:sustained": "node tests/sustained.mjs"
   }

@@ -69,9 +69,10 @@ export function opticMap(fastback) {
 
 // Use the existing light material for the plate and its tiny overhead lamps.
 // Its upper-left atlas corner is white so all other lights retain their own tint.
-export function lampMap(fastback) {
+export function lampMap(fastback, rival=false) {
   if (typeof document === 'undefined') return null;
-  return getMap(fastback ? 'plateRS' : 'plateGT', () => {
+  const registration=rival ? (fastback ? '28-09' : '52-03') : (fastback ? '30-71' : '17-86');
+  return getMap(registration, () => {
     const canvas = document.createElement('canvas');
     canvas.width = 512;
     canvas.height = 256;
@@ -111,7 +112,7 @@ export function lampMap(fastback) {
     ctx.font = 'bold 51px sans-serif';
     ctx.fillText(fastback ? 'さ' : 'た', 47, 132);
     ctx.font = 'bold 134px "Arial Narrow", sans-serif';
-    ctx.fillText(fastback ? '30-71' : '17-86', 249, 135, 339);
+    ctx.fillText(registration, 249, 135, 339);
     const map = new THREE.CanvasTexture(canvas);
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = 4;

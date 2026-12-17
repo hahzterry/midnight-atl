@@ -1,9 +1,13 @@
 import * as THREE from 'three';
+import { commuterGlazing } from './commuter.js';
+import { hotelRow } from './navigation.js';
 import { seededRandom, glowMap } from './city-textures.js';
 
 let rng;
 const pick=a=>a[Math.floor(rng()*a.length)];
 const dummy=new THREE.Object3D();
+dummy.rotation.order='YXZ';
+const sides=[-1,1];
 const black=0x151b23, rubber=0x212331, steel=0x737b81;
 class Parts {
   constructor(){this.pos=[];this.col=[];this.ind=[];}
@@ -34,6 +38,26 @@ class Parts {
     const end=start+(stations.length-1)*4;
     this.ind.push(end,end+1,end+2,end,end+2,end+3);
   }
+  // Smooth sectional panels with shared vertices. Rings run clockwise when viewed from the nose.
+  hull(rings,color) {
+    const start=this.pos.length/3, n=rings[0].length, c=new THREE.Color(color);
+    for(const ring of rings)for(const xyz of ring){
+      this.pos.push(...xyz);this.col.push(c.r,c.g,c.b);
+    }
+    for(let row=0;row<rings.length-1;row++)for(let k=0;k<n;k++){
+      const a=start+row*n+k,b=start+row*n+(k+1)%n;
+      this.ind.push(a,b,b+n,a,b+n,a+n);
+    }
+    for(let k=1;k<n-1;k++){
+      const end=start+(rings.length-1)*n;
+      this.ind.push(start,start+k+1,start+k,end,end+k,end+k+1);
+    }
+  }
+  quad(a,b,c,d,color) {
+    const n=this.pos.length/3,t=new THREE.Color(color);
+    for(const v of [a,b,c,d]){this.pos.push(...v);this.col.push(t.r,t.g,t.b);}
+    this.ind.push(n,n+1,n+2,n,n+2,n+3);
+  }
   finish(){
     const g=new THREE.BufferGeometry();
     g.setAttribute('position',new THREE.Float32BufferAttribute(this.pos,3));
@@ -42,12 +66,50 @@ class Parts {
   }
 }
 
+function stampedBody(mesh,van,taxi,w,len) {
+  const axles=[-1.25,1.28],stops=[-len,-len+.08,-len+.22,-.51,0,.62,len-.26,len-.09,len];
+  for(const axle of axles)for(const offset of [-.405,-.385,-.30,-.16,0,.16,.30,.385,.405])stops.push(axle+offset);
+  const rings=stops.sort((a,b)=>a-b).map(z=>{
+    const end=Math.max(0,(Math.abs(z)-len+.31)/.31);
+    const axle=Math.min(Math.abs(z-axles[0]),Math.abs(z-axles[1]));
+    const arch=axle<.405?.35+Math.sqrt(.405**2-axle**2):.257;
+    const width=w*(1-.137*end**1.7);
+    const belt=.795+.04*Math.exp(-(axle**2)/.16)-.098*end;
+    const shoulder=belt+.018,hood=shoulder+(van?.006:taxi?.052:.069);
+    const section=[[0,.251],[width*.72,.251],[width*.96,arch],[width,Math.max(arch+.015,belt-.115)],
+      [width*.994,belt-.03],[width*.948,shoulder],[width*.799,hood-.014],[0,hood]];
+    const ring=section.map(([x,y])=>[x,y,z]);
+    for(let i=section.length-2;i>0;i--)ring.push([-section[i][0],section[i][1],z]);
+    return ring;
+  });
+  mesh.hull(rings,0xffffff);
+}
+
+function detailedWheel(mesh,side,z,w) {
+  // A turned rim, five split spokes and the brake disc share the same city-wide material.
+  const x=side*(w-.028),r=.339;
+  mesh.cylinder(x,.35,z,r,r,.18,18,0x171a20,0,0,Math.PI/2);
+  const face=side*(w+.066),point=(radius,a,out=0)=>[face+side*out,.35+radius*Math.cos(a),z+radius*Math.sin(a)];
+  for(let i=0;i<18;i++){
+    const a=i*Math.PI/9,b=(i+1)*Math.PI/9;
+    mesh.quad(point(.268,a),point(.268,b),point(.239,b,.012),point(.239,a,.012),0x525658);
+    mesh.quad(point(.239,a,.012),point(.239,b,.012),point(.217,b,.013),point(.217,a,.013),0xb0afb0);
+    mesh.quad(point(.188,a,.005),point(.188,b,.005),point(.077,b,.005),point(.077,a,.005),0x53555a);
+  }
+  for(let i=0;i<5;i++){
+    const a=i*2*Math.PI/5;
+    mesh.quad(point(.066,a-.24,.024),point(.077,a+.25,.024),point(.226,a+.165,.018),point(.226,a+.008,.018),0xa9afb1);
+    mesh.quad(point(.07,a+.02,.023),point(.076,a+.19,.023),point(.223,a+.415,.015),point(.223,a+.32,.015),0x848c92);
+  }
+  mesh.cylinder(side*(w+.087),.35,z,.077,.077,.024,10,0x868b90,0,0,Math.PI/2);
+}
+
 function makeCar(type) {
   const body=new Parts(), glass=new Parts(),dots=new Parts();
   const van=type===1,taxi=type===2;
   const len=van?2.43:2.16,w=van?.95:.91,top=van?1.93:1.37;
-  body.loft([[-len,w*.80,.35,w*.87,.66],[-len+.28,w,.28,w-.04,.77],[-.88,w,.26,w,.81],[1.19,w,.26,w,.81],[len-.18,w,.30,w-.03,.81],[len,w*.87,.36,w*.85,.72]],0xffffff);
-  const nose=van?-1.91:-1.13, tail=van?2.23:1.42;
+  stampedBody(body,van,taxi,w,len);
+  const nose=van?-1.91:taxi?-1.27:-1.13, tail=van?2.23:taxi?1.59:1.42;
   const screenTop=nose+(van?.54:.69),rearTop=tail-(van?.16:.57);
   const roofWidth=w*(van?.88:.78);
   glass.loft([[nose,w*.90,.79,w*.90,.82],[screenTop,w*.92,.79,roofWidth,top],
@@ -58,7 +120,7 @@ function makeCar(type) {
   const frontHeight=Math.hypot(top-.82,screenTop-nose);
   const rearHeight=Math.hypot(top-.84,tail-rearTop);
   // Pillars bound the glass. The delivery van has a tall cargo box behind its front doors.
-  for(const side of [-1,1]){
+  for(const side of sides){
     const px=side*(roofWidth+w*.90)*.5;
     body.box(px,(top+.82)/2,(nose+screenTop)*.5,.103,frontHeight+.035,.098,0xffffff,screenRake,0,side*.084);
     body.box(px,(top+.84)/2,(tail+rearTop)*.5,.135,rearHeight+.035,.13,0xffffff,-rearRake,0,side*.084);
@@ -87,24 +149,54 @@ function makeCar(type) {
   dots.box(0,.492,-len-.07,.338,.132,.019,0xf9dfb5);
   dots.box(0,.561,len+.042,.416,.157,.028,0xd8d7b7);
   dots.box(0,.553,len+.059,.260,.062,.008,0x405649);
-  for(const side of [-1,1]) {
+  for(const side of sides) {
     body.box(side*(w-.09),1.055,.16,.065,top-.8,.11,0xe3e3e3,0,0,side*.16);
     body.box(side*(w+.06),.95,nose+.36,.25,.14,.19,0xf4f4f4);
-    for(const z of [-1.25,1.28]) {
-      glass.cylinder(side*(w-.05),.35,z,.34,.34,.18,12,rubber,0,0,Math.PI/2);
-      glass.cylinder(side*(w+.05),.35,z,.19,.19,.016,10,steel,0,0,Math.PI/2);
-      glass.cylinder(side*(w+.067),.35,z,.087,.087,.012,8,black,0,0,Math.PI/2);
+    for(const z of [-1.25,1.28]) detailedWheel(glass,side,z,w);
+    const sidewall=side*(w+.003);
+    for(const door of van?[.05]:[-.77,.47]) {
+      glass.box(sidewall,.581,door,.006,.303,.013,0x414853,0,0,side*.014);
+      glass.box(sidewall,.696,door+.14,.022,.029,.138,0x92979c);
     }
-    glass.box(side*w,.59,.43,.02,.039,.19,steel);
-    dots.box(side*w*.70,.64,-len-.011,w*.46,.111,.055,0xffedc9);
-    dots.box(side*w*.68,.67,len+.013,w*.47,.104,.055,0xff4d40);
-    dots.box(side*w*.68,.53,len+.013,w*.29,.031,.045,0xfa7462);
+    const point=(x,y,z)=>[side*x,y,z];
+    // Separate optical housing, running-light blade, projector and amber corner.
+    const noseZ=-len-.019,tailZ=len+.019;
+    glass.quad(point(.32,.589,noseZ),point(.78,.603,noseZ+.015),point(.812,.708,noseZ+.04),point(.36,.715,noseZ),0x20252d);
+    dots.quad(point(.338,.683,noseZ-.006),point(.782,.679,noseZ+.005),point(.79,.702,noseZ+.006),point(.35,.709,noseZ-.006),0xebf6ff);
+    dots.cylinder(side*.58,.648,noseZ-.009,.044,.045,.027,12,0xfff1cd,Math.PI/2);
+    dots.cylinder(side*.716,.652,noseZ+.003,.031,.031,.022,10,0xe5eff5,Math.PI/2);
+    dots.quad(point(.774,.64,noseZ+.005),point(.803,.65,noseZ+.021),point(.811,.685,noseZ+.031),point(.778,.676,noseZ+.005),0xe4a253);
+    glass.quad(point(.35,.553,tailZ),point(.8,.577,tailZ-.016),point(.798,.716,tailZ-.025),point(.331,.682,tailZ),0x490d18);
+    for(let rib=0;rib<2;rib++){
+      const y=.592+rib*.052;
+      dots.quad(point(.381,y,tailZ+.005),point(.787,y+.018,tailZ+.001),point(.79,y+.041,tailZ+.001),point(.38,y+.018,tailZ+.005),rib===1?0xff4d34:0xd82b24);
+    }
+    // Beltline chrome, sail mirror glass, rocker moulding and a swept fender crease.
+    glass.box(side*(w-.003),.343,.005,.02,.029,1.48,0x333a40);
+    glass.box(side*(w+.065),.949,nose+.462,.182,.083,.013,0x69818a);
   }
   glass.box(0,.48,-len+.011,w*.91,.16,.08,black);
   for(let k=0;k<3;k++)glass.box(0,.426+k*.044,-len-.036,w*.76,.013,.02,steel);
 
   if(taxi) {dots.box(0,top+.15,-.06,.56,.20,.19,0xefe6c2);dots.box(0,top+.15,-.16,.21,.057,.018,0x4c8480);}
   return [body.finish(),glass.finish(),dots.finish()];
+}
+
+// Beyond reading distance, keep the wheel silhouettes and lamp placement in a single draw per type.
+function distantCar(type) {
+  const m=new Parts(),van=type===1,w=van?.95:.91,len=van?2.43:2.16,roof=van?1.93:1.37;
+  m.loft([[-len,.78,.32,.76,.66],[-len+.30,w,.28,w,.77],[len-.26,w,.28,w,.80],[len,.78,.33,.76,.65]],0xffffff);
+  const front=van?-1.88:-1.16,rear=van?2.11:1.44;
+  m.loft([[front,.86,.76,.85,.79],[front+.58,.86,.77,.72,roof],[rear-.40,.86,.77,.72,roof],[rear,.84,.77,.83,.82]],0x3c4b56);
+  m.box(0,roof+.03,(front+rear+.18)/2,1.46,.06,rear-front-.92,0xf4f4f0);
+  for(const side of sides){
+    if(van)m.box(side*.855,1.33,.79,.10,1.09,2.54,0xf0f0eb);
+    for(const z of [-1.25,1.28])m.cylinder(side*(w-.03),.35,z,.34,.34,.15,9,rubber,0,0,Math.PI/2);
+    m.box(side*.64,.66,-len-.024,.38,.095,.04,0xfff5dc);
+    m.box(side*.64,.65,len+.024,.36,.079,.04,0xff4832);
+  }
+  if(type===2)m.box(0,roof+.13,-.04,.5,.16,.16,0xece2c1);
+  return m.finish();
 }
 
 function instances(group,geometry,mat,count) {
@@ -132,48 +224,71 @@ function smoothPath(points,lane) {
 }
 function pedParts() {
   const coat=new Parts(),skin=new Parts(),legs=new Parts(),canopy=new Parts(),arm=new Parts();
-  coat.cylinder(0,-.035,0,.211,.182,.52,8,0xeae9e8);
-  coat.cylinder(0,.216,0,.087,.216,.13,8,0xf0ece9);
-  coat.cylinder(0,-.282,0,.176,.201,.14,8,0xd0d4d2);
-  coat.box(0,.014,-.184,.017,.406,.022,0x676972);
+  const jacket=[[-.34,.183,.131],[-.297,.199,.136],[-.12,.163,.119],[.085,.182,.135],
+    [.161,.212,.134],[.204,.196,.117],[.258,.089,.082]].map(([y,rx,rz])=>
+    Array.from({length:10},(_,i)=>{const a=i*2*Math.PI/10;return [rx*Math.sin(a),y,rz*Math.cos(a)];}));
+  coat.hull(jacket,0xe7e6e3);
+  coat.quad([-.083,.245,-.061],[-.013,.212,-.121],[.012,.011,-.132],[-.098,.155,-.111],0xc6c3bf);
+  coat.quad([.081,.241,-.063],[.098,.155,-.111],[.012,.015,-.139],[-.005,.204,-.12],0xf1eee8);
+  coat.box(0,-.15,-.129,.010,.278,.008,0x777a81);
+  for(const side of sides)coat.box(side*.102,-.13,-.106,.071,.015,.016,0x9f9d99,0,side*.29,side*.26);
   // Separate upper limbs swing opposite the legs. A shorter second section bends at the elbow.
   arm.cylinder(0,-.139,0,.074,.057,.288,6,0xe4e4e4);
   arm.cylinder(0,-.392,-.036,.06,.042,.24,6,0xcbd0d2,.29);
-  arm.cylinder(0,-.533,-.082,.046,.034,.088,6,0xe2cfb3,.25);
+  arm.cylinder(0,-.533,-.082,.046,.034,.088,6,0x746965,.25);
   skin.cylinder(0,.29,.01,.074,.068,.13,7,0xb89a83);
   skin.box(0,.409,-.123,.084,.047,.027,0xcfa98f);
-  for(const side of [-1,1])skin.box(side*.048,.442,-.121,.024,.012,.027,0x64564b);
+  for(const side of sides)skin.box(side*.048,.442,-.121,.024,.012,.027,0x64564b);
   skin.box(0,.44,.094,.219,.15,.088,0x3b353a);
-  skin.geometry(new THREE.SphereGeometry(.135,8,6),0,.43,0,0,0,0,0xd1ac94);
-  skin.geometry(new THREE.SphereGeometry(.14,8,6,0,Math.PI*2,0,Math.PI*.62),0,.455,.006,0,0,0,0x383238);
+  skin.geometry(new THREE.SphereGeometry(.135,10,7).scale(.90,1.09,.94),0,.43,0,0,0,0,0xd1ac94);
+  skin.geometry(new THREE.SphereGeometry(.14,10,6,0,Math.PI*2,0,Math.PI*.58).scale(.89,1.05,.94),0,.463,.006,0,0,0,0x383238);
   legs.cylinder(0,-.21,.014,.079,.062,.44,6,0x3b414e);
   legs.cylinder(0,-.55,0,.066,.048,.29,6,0x343b48);
   legs.box(0,-.715,-.045,.118,.10,.222,0x292c34);
-  canopy.cylinder(0,.719,0,.07,.35,.064,10,0xf7f7f7);
-  canopy.cylinder(0,.626,0,.35,.56,.125,10,0xd1d4da);
-  canopy.cylinder(0,.559,0,.56,.565,.019,10,0x858e9a);
-  canopy.cylinder(0,.768,0,.021,.037,.066,6,0x878d93);
-  canopy.cylinder(0,.234,0,.012,.012,.96,5,0xb8b9c1);
+  // Eight stretched fabric panels curve up to each spoke, with a scalloped rain edge.
+  for(let i=0;i<16;i++){
+    const point=(k,r,y)=>{const t=k*Math.PI/8;return [r*Math.sin(t),y-(k%2)*r*.034,r*Math.cos(t)];};
+    const pigment=[0xbec4ce,0xbac2cb,0xc7cbd0,0xc8cbd0][i%4];
+    const profile=[[.018,.771],[.188,.748],[.39,.682],[.545,.57]];
+    for(let j=0;j<3;j++){
+      const [r1,y1]=profile[j],[r2,y2]=profile[j+1];
+      canopy.quad(point(i,r1,y1),point(i+1,r1,y1),point(i+1,r2,y2),point(i,r2,y2),pigment);
+    }
+    if(i%2===0){
+      const tip=point(i,.545,.57);
+      canopy.cylinder(tip[0],.563,tip[2],.011,.008,.029,4,0x8e9297);
+    }
+  }
+  canopy.cylinder(0,.772,0,.014,.025,.061,6,0x878d93);
+  canopy.cylinder(0,.234,0,.01,.01,.96,5,0xabb1b4);
   return [coat.finish(),skin.finish(),legs.finish(),canopy.finish(),arm.finish()];
 }
 
 function commuterTrain() {
   const train=new Parts();
-  train.loft([[-5.64,1.03,.20,1.02,2.61],[-5.35,1.13,.14,1.11,2.80],[5.35,1.13,.14,1.11,2.80],[5.64,1.03,.20,1.02,2.61]],0x79868b);
-  for(const side of [-1,1]) {
+  const rings=[[-5.64,1.015,2.58],[-5.48,1.10,2.74],[-5.28,1.13,2.80],[5.28,1.13,2.80],[5.48,1.10,2.74],[5.64,1.015,2.58]].map(([z,w,h])=>
+    [[-.90,.14], [.90,.14],[w,.37],[w,2.46],[w-.032,h-.19],[w-.12,h-.07],[w-.25,h],[0,h+.04],
+      [-w+.25,h],[-w+.12,h-.07],[-w+.032,h-.19],[-w,2.46],[-w,.37]].map(([x,y])=>[x,y,z]));
+  train.hull(rings,0x8c979f);
+  for(const side of sides) {
     train.box(side*1.135,.88,0,.033,.25,11.0,0x547c77);
     train.box(side*1.15,.72,0,.024,.055,10.93,0xcbb28d);
     for(let k=-4;k<=4;k++){
       const z=k*1.15;
       train.box(side*1.143,1.81,z,.038,1.0,.99,0x37434d);
-      train.box(side*1.167,1.82,z,.022,.85,.86,k%3===0?0xd5ba94:0xbcc1b5);
-      train.box(side*1.181,1.45,z,.016,.18,.81,0x6c756d);
-      train.box(side*1.184,1.81,z,.013,.82,.043,0x67716f);
+      if(k%3===0)train.box(side*1.169,1.795,z,.011,.847,.031,0x66736f);
     }
-    for(const z of [-2.87,2.87]) train.box(side*1.162,1.39,z,.022,2.05,.041,0x4a5860);
+    for(const z of [-2.87,2.87]) {
+      train.box(side*1.163,1.32,z,.016,2.00,.024,0x414c50);
+      for(const edge of [-.49,.49])train.box(side*1.148,1.32,z+edge,.018,2.0,.022,0x617077);
+    }
+    for(let k=0;k<3;k++)train.box(side*1.136,.40+k*.074,0,.013,.024,10.62,0x6a767d);
     for(const z of [-4.1,4.1])train.cylinder(side*.9,.19,z,.28,.28,.17,10,0x363c43,0,0,Math.PI/2);
   }
-  train.box(0,2.83,0,1.34,.26,3.1,0x586770);
+  for(const z of [-2.55,2.55]){
+    train.box(0,2.91,z,1.4,.245,2.34,0x657178);
+    for(let slot=0;slot<6;slot++)train.box(0,3.037,z-.84+slot*.31,1.03,.016,.15,0x414c50);
+  }
   train.box(0,1.92,-5.66,1.73,.91,.06,0x394958);
   for(const x of [-.73,.73])train.box(x,1.08,-5.67,.26,.13,.05,0xffe7bd);
   train.box(0,.25,0,1.68,.3,8.25,0x42474d);
@@ -210,7 +325,7 @@ export function createCityLife(group,walkerSites) {
   const pools=instances(group,groundLight,halo,n*2),shadows=instances(group,groundLight,contact,n);
   pools.renderOrder=3;
   shadows.renderOrder=2;
-  const cool=new THREE.Color(0xf9e6cc),stop=new THREE.Color(0xe51f18);
+  const cool=new THREE.Color(0xf9e6cc),stop=new THREE.Color(0xcc1914),brakeLens=new THREE.Color(0xff4631);
   const lens=instances(group,new THREE.PlaneGeometry(1,1),halo,n*4);
   lens.renderOrder=5;
   for(let i=0;i<n;i++){
@@ -218,10 +333,13 @@ export function createCityLife(group,walkerSites) {
     for(let j=0;j<4;j++)lens.setColorAt(i*4+j,j<2?cool:stop);
   }
 
-  const train=instances(group,commuterTrain(),new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide}),4);
+  const train=instances(group,commuterTrain(),new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:.37,metalness:.60}),4);
+  const glazing=commuterGlazing();
+  const cabin=instances(group,glazing.geo,new THREE.MeshBasicMaterial({map:glazing.map,side:THREE.DoubleSide,color:0xe6e1d6}),4);
   const bMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.38,metalness:.34,side:THREE.DoubleSide});
   const gMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.45,metalness:.38,side:THREE.DoubleSide});
   const eMat=new THREE.MeshBasicMaterial({vertexColors:true,toneMapped:false,side:THREE.DoubleSide});
+  const distant=[0,1,2].map(type=>instances(group,distantCar(type),bMat,n/3));
   const carGroups=[0,1,2].map(type=>makeCar(type).map((g,i)=>instances(group,g,[bMat,gMat,eMat][i],n/3)));
   for(let i=0;i<n;i++) {
     const type=i%3, idx=Math.floor(i/3);
@@ -233,8 +351,17 @@ export function createCityLife(group,walkerSites) {
     const fraction=i<24
       ? Math.floor(i/routes.length)*.25 + [.157,.134,.08,.06,.438,.433][i%6]
       : Math.floor((i-24)/outerRoutes.length)/3 + [.02,.04,.104,.215,.128,.163,.081,.114][i%8];
-    const distance=fraction*route.length;
-    traffic.push({type,idx,paint,route,distance,cruise:6+rng()*4.4,speed:0,x:0,z:0,heading:0,radius:type===1?1.55:1.39});
+    let distance=fraction*route.length;
+    // Start with an open stretch for acceleration and a clear rear camera.
+    let section=0;
+    while(section<route.path.length-1 && route.cum[section+1]<distance%route.length)section++;
+    const start=route.path[section],end=route.path[(section+1)%route.path.length];
+    const initial=(distance%route.length-route.cum[section])/(route.cum[section+1]-route.cum[section]);
+    const initialX=start.x+(end.x-start.x)*initial,initialZ=start.y+(end.y-start.y)*initial;
+    const dx=initialX-hotelRow.x,dz=initialZ-hotelRow.z;
+    if(Math.hypot(dx,dz)<45 || (Math.abs(dx)<10 && dz>=-100 && dz<=0))
+      distance=(distance+route.length*.15)%route.length;
+    traffic.push({type,idx,paint,route,distance,cos:1,sin:0,segment:0,cruise:6+rng()*4.4,speed:0,x:0,z:0,heading:0,radius:type===1?1.55:1.39});
   }
   const pedMat=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
   const pedestrians=walkerSites.map(site=>({...site,seed:rng()*15,rate:.45+rng()*.45,scale:.87+rng()*.17,
@@ -252,11 +379,11 @@ export function createCityLife(group,walkerSites) {
   const previousSlots=new Int32Array(pedestrians.length).fill(-1);
   const umbrellaSlots=new Int32Array(pedestrians.length).fill(-1);
   function set(mesh,index,x,y,z,rx,ry,rz,scale=1) {
-    dummy.position.set(x,y,z);dummy.rotation.order='YXZ';dummy.rotation.set(rx,ry,rz);dummy.scale.setScalar(scale);
+    dummy.position.set(x,y,z);dummy.rotation.set(rx,ry,rz);dummy.scale.setScalar(scale);
     dummy.updateMatrix();mesh.setMatrixAt(index,dummy.matrix);
   }
   function targetSpeed(car, vehicle) {
-    const fx=-Math.sin(car.heading),fz=-Math.cos(car.heading);
+    const fx=-car.sin,fz=-car.cos;
     const dx=vehicle.x-car.x,dz=vehicle.z-car.z;
     const ahead=dx*fx+dz*fz,side=Math.abs(dx*fz-dz*fx);
     if(ahead<=0||ahead>22||side>1.65)return car.cruise;
@@ -268,42 +395,72 @@ export function createCityLife(group,walkerSites) {
     return Math.min(car.cruise,speedAhead+Math.max(0,ahead-5.2)*.64);
   }
   const lightAt=(mesh,index,car,x,y,z,w,d,rotation=0)=>{
-    const sin=Math.sin(car.heading),cos=Math.cos(car.heading);
+    const sin=car.sin,cos=car.cos;
     dummy.position.set(car.x+cos*x+sin*z,y,car.z+cos*z-sin*x);
     dummy.rotation.set(0,car.heading+rotation,0);
     dummy.scale.set(w,mesh===lens?d:1,mesh===lens?1:d);
     dummy.updateMatrix();mesh.setMatrixAt(index,dummy.matrix);
   };
+  const litStops=new Int8Array(n).fill(-1);
   const carSlots=carGroups.map(()=>new Int32Array(n/3).fill(-1));
-  const visibleCars=[0,0,0];
+  const visibleCars=[0,0,0],farCars=[0,0,0];
+  const distantSlots=distant.map(()=>new Int32Array(n/3).fill(-1));
+  const pedestrianMeshes=[coats,heads,legs,umbrellas,arms,footShadows];
+  for(const m of [footShadows,pools,shadows])m.layers.set(1);
+  // At the resolution of the adaptive mirror a pedestrian is a few pixels
+  // across. Retain silhouettes and umbrella colours, omit small moving parts.
+  for(const m of [legs,arms,heads,...distant])m.layers.set(2);
+  const lightMeshes=[shadows,pools,lens];
   function update(dt,time,player,wet=1) {
     const trainX=(time*9.6+364)%800-381;
     train.visible=!player||(trainX-18-player.x)**2+(-24-player.z)**2<265**2;
-    visibleCars.fill(0);
-    for(let n=0;n<4;n++)set(train,n,trainX-n*11.75,8.81,-24,0,-Math.PI/2,0);
-    train.instanceMatrix.needsUpdate=true;
+    visibleCars.fill(0);farCars.fill(0);
+    cabin.visible=train.visible;
+    if(train.visible){
+      for(let n=0;n<4;n++){
+        set(train,n,trainX-n*11.75,8.81,-24,0,-Math.PI/2,0);
+        cabin.setMatrixAt(n,dummy.matrix);
+      }
+      train.instanceMatrix.needsUpdate=cabin.instanceMatrix.needsUpdate=true;
+    }
     for(const car of traffic) {
       const {route}=car;
       let desired=player?targetSpeed(car,player):car.cruise;
       for(const other of traffic)if(other!==car && desired>0&&Math.abs(other.x-car.x)<23&&Math.abs(other.z-car.z)<23)
         desired=Math.min(desired,targetSpeed(car,other));
+      car.braking=dt>0&&(desired<car.speed-.12 || desired<.65);
       car.speed=dt===0?car.cruise:THREE.MathUtils.clamp(desired,car.speed-8*dt,car.speed+2.1*dt);
       const next=car.distance=(car.distance+dt*car.speed)%route.length;
-      let i=0;while(i<route.path.length-1 && route.cum[i+1]<next)i++;
+      let i=car.segment;
+      if(next<route.cum[i])i=0;
+      while(i<route.path.length-1 && route.cum[i+1]<next)i++;
+      car.segment=i;
       const a=route.path[i],b=route.path[(i+1)%route.path.length];
       const t=(next-route.cum[i])/(route.cum[i+1]-route.cum[i]);
       car.x=a.x+(b.x-a.x)*t;car.z=a.y+(b.y-a.y)*t;
       car.heading=Math.atan2(a.x-b.x,a.y-b.y);
+      car.cos=Math.cos(car.heading);car.sin=Math.sin(car.heading);
       // Simulate the entire network, but submit only the nearby models. Keep
       // materials and instance counts stable when crossing neighbourhoods.
-      if(player&&(car.x-player.x)**2+(car.z-player.z)**2>200**2)continue;
+      const distanceSq=player?(car.x-player.x)**2+(car.z-player.z)**2:0;
+      if(distanceSq>200**2)continue;
+      if(distanceSq>72**2){
+        const mesh=distant[car.type],slot=farCars[car.type]++;
+        if(distantSlots[car.type][slot]!==car.idx){
+          distantSlots[car.type][slot]=car.idx;
+          mesh.setColorAt(slot,car.paint);mesh.instanceColor.needsUpdate=true;
+        }
+        set(mesh,slot,car.x,0,car.z,0,car.heading,0);
+        continue;
+      }
       const models=carGroups[car.type],slot=visibleCars[car.type]++;
       if(carSlots[car.type][slot]!==car.idx){
         carSlots[car.type][slot]=car.idx;
         models[0].setColorAt(slot,car.paint);
         models[0].instanceColor.needsUpdate=true;
       }
-      for(const m of models)set(m,slot,car.x,0,car.z,0,car.heading,0);
+      set(models[0],slot,car.x,0,car.z,0,car.heading,0);
+      models[1].setMatrixAt(slot,dummy.matrix);models[2].setMatrixAt(slot,dummy.matrix);
     }
     let lit=0;
     for(const car of traffic) {
@@ -311,20 +468,32 @@ export function createCityLife(group,walkerSites) {
       const len=car.type===1?2.43:2.16;
       lightAt(shadows,lit,car,0,.038,0,4.8,8.7);
       lightAt(pools,lit*2,car,0,.041,-4.2,4.4,9.6);
-      lightAt(pools,lit*2+1,car,0,.041,2.72,2.8,6);
+      const braking=car.braking?1:0;
+      if(litStops[lit]!==braking){
+        const color=braking?brakeLens:stop;
+        pools.setColorAt(lit*2+1,color);
+        lens.setColorAt(lit*4+2,color);lens.setColorAt(lit*4+3,color);
+        pools.instanceColor.needsUpdate=lens.instanceColor.needsUpdate=true;
+        litStops[lit]=braking;
+      }
+      lightAt(pools,lit*2+1,car,0,.041,2.72,2.6+braking*.3,4.7+braking*1.2);
       for(let side=0;side<2;side++) {
         const x=side===0?-.62:.62;
-        lightAt(lens,lit*4+side,car,x,.64,-len-.086,2.65,1.29,Math.PI);
-        lightAt(lens,lit*4+side+2,car,x,.67,len+.075,1.62,.86);
+        lightAt(lens,lit*4+side,car,x,.64,-len-.086,1.92,.87,Math.PI);
+        lightAt(lens,lit*4+side+2,car,x,.67,len+.075,1.29+braking*.32,.62+braking*.17);
       }
       lit++;
     }
-    halo.opacity=.32+wet*.39;
+    halo.opacity=.27+wet*.31;
     shadows.count=lit;pools.count=lit*2;lens.count=lit*4;
-    for(const mesh of [shadows,pools,lens])mesh.instanceMatrix.needsUpdate=true;
+    for(const mesh of lightMeshes)mesh.instanceMatrix.needsUpdate=true;
     for(let i=0;i<carGroups.length;i++)for(const m of carGroups[i]){
       m.count=visibleCars[i];
       m.instanceMatrix.needsUpdate=true;
+    }
+    for(let i=0;i<distant.length;i++){
+      distant[i].count=farCars[i];
+      if(farCars[i])distant[i].instanceMatrix.needsUpdate=true;
     }
     let people=0,covers=0,recolour=false,coverChanged=false;
     for(let index=0;index<pedestrians.length;index++){
@@ -344,7 +513,7 @@ export function createCityLife(group,walkerSites) {
       }
       set(coats,i,x,chest,z,.035,yaw,.023*step,s);set(heads,i,x,chest,z,0,yaw,.023*step,s);
       set(footShadows,i,x,.233,z,0,yaw,0,1.3*s);
-      for(const side of [-1,1]) {
+      for(const side of sides) {
         const px=x+side*.081*s*cos,pz=z-side*.081*s*sin;
         const limb=2*i+(side+1)/2;
         set(legs,limb,px,hip,pz,step*.32*side,yaw,0,s);
@@ -365,7 +534,7 @@ export function createCityLife(group,walkerSites) {
     coats.count=heads.count=footShadows.count=people;
     legs.count=arms.count=people*2;
     umbrellas.count=covers;
-    for(const m of [coats,heads,legs,umbrellas,arms,footShadows])m.instanceMatrix.needsUpdate=true;
+    for(const m of pedestrianMeshes)m.instanceMatrix.needsUpdate=true;
   }
   update(0,0,null);
   return {traffic,update};

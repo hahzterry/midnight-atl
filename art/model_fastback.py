@@ -10,7 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from model_coupe import (
     AXLES, HUB_Y, TAU, DIGITS, arch, axle_surface, box, build_packed, cos,
-    details, distant_wheel, flare, grid, horizontal_blade, interior, interpolate,
+    details, distant_wheel, exhaust, flare, grid, horizontal_blade, interior, interpolate,
     lerp, make_blend, materials, pieces, sin, strut, surface_polygon, wheel,
 )
 
@@ -214,9 +214,7 @@ def rear_fascia():
         panel("Side reflex strip","redLens",[(s*x,y) for x,y in reflector],2.249)
         panel("Diffuser shoulder","carbon",[(s*x,y) for x,y in [(.338,.342),(.602,.416),(.876,.454),(.831,.252),(.615,.156),(.285,.152)]],2.256)
         # Twin central exhausts sit within the recessed diffuser rather than the outer wings.
-        c=(s*.121,.277,2.244)
-        axle_surface("Titanium exhaust surround","bright",[(-.05,.082),(.064,.078),(.075,.074),(.075,.061),(.009,.058)],"z",c,count=32)
-        axle_surface("Exhaust bore","rubber",[(.012,.001),(.012,.064)],"z",c,count=28)
+        exhaust(s*.121,.277,2.336,.078)
         for x in (.30,.46,.60,.747):
             surface_polygon("Diffuser strake","carbon",[(s*x,.322,1.86),(s*x,.322,2.269),(s*x,.138,2.317),(s*x,.154,1.893)],(s,0,0))
     panel("Ground effect diffuser","rubber",[(-.819,.306),(-.31,.374),(.31,.374),(.819,.306),(.738,.178),(.5,.131),(-.5,.131),(-.738,.178)],2.251)

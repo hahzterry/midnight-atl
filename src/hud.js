@@ -56,7 +56,7 @@ export function drawHUD({drive, city, wet, fps, rendererName, scale, drift, intr
   }
   const zone = district(p);
   $('hud-area').textContent = racing ? r.name : zone;
-  $('street').textContent = Math.abs(p.x)<14 ? 'CHŪŌ AVENUE' : zone.toUpperCase();
+  $('street').textContent = Math.abs(p.x)<14 ? 'CHŪŌ AVENUE' : zone==='Kabukichō' ? 'HOTEL ROW' : zone.toUpperCase();
   minimap(city,drive);
   if (diagnostics) {
     let out=$('diagnostic');
