@@ -28,14 +28,14 @@ function guide(race, player, wet) {
   const braking = (player.speed**2-8**2)/(2*(9.6-2.4*wet));
   const slow = (direction==='right'||direction==='left') && metres < braking + 8 && player.speed>12;
   $('direction').classList.toggle('brake',slow);
-  $('turn-distance').textContent = Math.ceil(metres)+' m';
+  $('turn-distance').textContent = Math.ceil(metres*3.28084)+' ft';
   $('turn-advice').textContent = slow ? 'BRAKE' : title.toUpperCase();
 }
 
 export function drawHUD({drive, city, wet, fps, rendererName, scale, drift, introducing}) {
   const {player:p, race:r} = drive;
   $('hud').classList.toggle('ignition',introducing);
-  $('speed').textContent = String(Math.round(p.kmh)).padStart(3,'0');
+  $('speed').textContent = String(Math.round(p.kmh*0.621371)).padStart(3,'0');
   $('gear').textContent = p.gear<0?'R':p.gear||'N';
   tachometer(p.rpm);
   const sliding = p.slip>.32;
@@ -56,7 +56,7 @@ export function drawHUD({drive, city, wet, fps, rendererName, scale, drift, intr
   }
   const zone = district(p);
   $('hud-area').textContent = racing ? r.name : zone;
-  $('street').textContent = Math.abs(p.x)<14 ? 'CHŪŌ AVENUE' : zone==='Kabukichō' ? 'HOTEL ROW' : zone.toUpperCase();
+  $('street').textContent = Math.abs(p.x)<14 ? 'PEACHTREE ST NE' : zone==='Midtown Nightlife' ? 'PONCE DE LEON AVE' : zone.toUpperCase();
   minimap(city,drive);
   if (diagnostics) {
     let out=$('diagnostic');

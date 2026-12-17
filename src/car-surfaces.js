@@ -71,7 +71,7 @@ export function opticMap(fastback) {
 // Its upper-left atlas corner is white so all other lights retain their own tint.
 export function lampMap(fastback, rival=false) {
   if (typeof document === 'undefined') return null;
-  const registration=rival ? (fastback ? '28-09' : '52-03') : (fastback ? '30-71' : '17-86');
+  const registration=rival ? (fastback ? 'ATL 289' : 'ATL 523') : (fastback ? 'ATL 307' : 'ATL 178');
   return getMap(registration, () => {
     const canvas = document.createElement('canvas');
     canvas.width = 512;
@@ -108,9 +108,9 @@ export function lampMap(fastback, rival=false) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = 'bold 46px sans-serif';
-    ctx.fillText(fastback ? '品川  331' : '新宿  302', w / 2, 43);
+    ctx.fillText(fastback ? 'GEORGIA' : 'GEORGIA', w / 2, 43);
     ctx.font = 'bold 51px sans-serif';
-    ctx.fillText(fastback ? 'さ' : 'た', 47, 132);
+    ctx.fillText(fastback ? 'GA' : 'GA', 47, 132);
     ctx.font = 'bold 134px "Arial Narrow", sans-serif';
     ctx.fillText(registration, 249, 135, 339);
     const map = new THREE.CanvasTexture(canvas);

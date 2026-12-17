@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="description" content="Drive the neon streets of Shinjuku after dark. Choose your car, explore the city or take on three night races.">
+  <meta name="description" content="Explore an Atlanta-inspired Peachtree Street after dark. Choose your car, explore the city or take on three night races.">
   <meta name="theme-color" content="#090d10">
-  <title>Midnight Shift — Tokyo Night Driving</title>
+  <title>ATL Peachtree - After Dark</title>
   <link rel="icon" href="./media/mark.svg" type="image/svg+xml">
-  <link rel="preload" as="image" href="./media/title.jpg">
-  <link rel="preload" as="image" href="./media/storefronts.jpg" fetchpriority="low">
-  <link rel="preload" as="image" href="./media/upper-facades.jpg" fetchpriority="low">
+
+
+
   <link rel="stylesheet" href="./style.css">
   <script type="importmap">{"imports":{"three":"./vendor/three.webgpu.js"}}</script>
   <link rel="modulepreload" href="./vendor/three.webgpu.js">
@@ -22,7 +22,7 @@
   <canvas id="drizzle" aria-hidden="true"></canvas>
   <div class="scrim" aria-hidden="true"></div>
   <header class="menu-header">
-    <div class="brand"><img src="./media/mark.svg" alt="">MIDNIGHT SHIFT</div>
+    <div class="brand"><img src="./media/mark.svg" alt="">ATL PEACHTREE</div>
     <nav aria-label="Main">
       <button id="drive-tab" class="nav-tab active" aria-current="page">Drive</button>
       <button id="garage-tab" class="nav-tab">Garage</button>
@@ -34,9 +34,9 @@
   </header>
   <main class="menu-main">
     <section id="drive-panel" class="title-panel" aria-label="Drive">
-      <p class="eyebrow"><span class="live-line"></span>TOKYO STREET RACING</p>
-      <h1><span>MIDNIGHT</span><span class="red">SHIFT<span class="period">.</span></span></h1>
-      <div class="japanese" lang="ja">ミッドナイト・シフト</div>
+      <p class="eyebrow"><span class="live-line"></span>ATLANTA STREET RACING</p>
+      <h1><span>MIDNIGHT</span><span class="red">ATL<span class="period">.</span></span></h1>
+      <div class="japanese" lang="en">PEACHTREE AFTER DARK</div>
       <div class="launch-stack">
         <fieldset class="modes"><legend>SELECT MODE</legend>
           <button class="mode selected" data-mode="roam" aria-pressed="true"><i data-icon="route"></i>Free roam</button>
@@ -71,15 +71,15 @@
     <span class="car-line"></span><span><small>SELECTED VEHICLE</small><b id="car-caption">AKARI GT-R</b></span><i data-icon="chevron"></i>
   </button>
   <footer class="menu-footer">
-    <div class="readout"><i data-icon="pin"></i><div><small>LOCATION</small><strong>Shinjuku, Tokyo</strong></div></div>
+    <div class="readout"><i data-icon="pin"></i><div><small>LOCATION</small><strong>Atlanta, Georgia</strong></div></div>
     <div class="readout"><i id="weather-icon" data-icon="rain"></i><div><small>WEATHER</small><strong id="menu-weather">Light rain</strong></div></div>
-    <div class="readout"><i data-icon="clock"></i><div><small>LOCAL TIME</small><strong id="menu-clock">23:48 JST</strong></div></div>
+    <div class="readout"><i data-icon="clock"></i><div><small>LOCAL TIME</small><strong id="menu-clock">11:48 PM ET</strong></div></div>
     <button id="controls" class="controls-link" aria-label="Controls"><i data-icon="keyboard"></i> Controls</button>
   </footer>
 </div>
 <div id="hud" hidden>
   <div class="hud-top">
-    <div class="hud-location"><img src="./media/mark.svg" alt=""><div><small id="hud-mode">FREE ROAM</small><b id="hud-area">Shinjuku</b></div></div>
+    <div class="hud-location"><img src="./media/mark.svg" alt=""><div><small id="hud-mode">FREE ROAM</small><b id="hud-area">Downtown Atlanta</b></div></div>
     <div class="hud-tools">
       <button id="view" class="icon-button" title="Change camera (C)" aria-label="Change camera"><i data-icon="camera"></i></button>
       <button id="pause" class="icon-button" title="Pause game" aria-label="Pause game"><i data-icon="pause"></i></button>
@@ -91,11 +91,11 @@
   <div id="count" aria-live="polite"></div>
   <div class="map-box">
     <button id="atlas-open" title="City map (G)" aria-label="City map"><canvas id="minimap" width="360" height="360" aria-label="Local streets, traffic and route"></canvas></button>
-    <div class="map-caption"><i data-icon="pin"></i><span id="street">CHŪŌ AVENUE</span></div>
+    <div class="map-caption"><i data-icon="pin"></i><span id="street">PEACHTREE ST NE</span></div>
   </div>
   <div class="gauge">
     <canvas id="rpm" width="420" height="420" aria-hidden="true"></canvas>
-    <div class="speed-digits"><span id="speed">000</span><b>KM/H</b></div>
+    <div class="speed-digits"><span id="speed">000</span><b>MPH</b></div>
     <div class="shift"><span id="gear">1</span></div>
     <span id="grip">TRACTION</span><small id="hud-car">AKARI GT-R</small>
   </div>

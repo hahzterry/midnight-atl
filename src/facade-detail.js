@@ -20,7 +20,7 @@ const sheet=localPhoto(new URL('../media/upper-facades.jpg',import.meta.url));
 // Every batch can render its generated facade immediately. The existing texture
 // object receives the photographic detail as soon as the local sheet decodes.
 export function addFacadeDetail(maps) {
-  if (typeof Image === 'undefined') return maps;
+  return maps; // Use procedural Atlanta facades, avoiding legacy photographic signs.
   const detailMaps = maps.slice(0, panels.length);
   const contexts = detailMaps.map(map => {
     const tile = document.createElement('canvas');

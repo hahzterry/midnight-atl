@@ -754,24 +754,19 @@ export function createCity(scene) {
   }
   // North end landmark, a tapered steel radio mast with two public observation decks.
   bright.spatial=false;glows.spatial=false;
-  const tx=1,tz=-441, stages=[[0,13],[19,8.2],[42,4.4],[66,3.35],[85,2.3],[104,.75]];
-  for(let k=1;k<stages.length;k++) {
-    const [ya,wa]=stages[k-1],[yb,wb]=stages[k];
-    const colour=k%3===0?0xffd7b4:0xff6836;
-    for(let i=0;i<4;i++) {
-      const a=[[1,1],[-1,1],[-1,-1],[1,-1]][i],b=[[1,1],[-1,1],[-1,-1],[1,-1]][(i+1)%4];
-      beam(bright,tx+a[0]*wa,ya,tz+a[1]*wa,tx+a[0]*wb,yb,tz+a[1]*wb,.26,colour);
-      beam(bright,tx+a[0]*wa,ya,tz+a[1]*wa,tx+b[0]*wb,yb,tz+b[1]*wb,.13,colour);
-      beam(bright,tx+b[0]*wa,ya,tz+b[1]*wa,tx+a[0]*wb,yb,tz+a[1]*wb,.13,colour);
-      beam(bright,tx+a[0]*wb,yb,tz+a[1]*wb,tx+b[0]*wb,yb,tz+b[1]*wb,.18,colour);
+  const tx=1,tz=-441;
+  // Atlanta-inspired stepped skyscraper and illuminated gold crown.
+  for(const [base,h,w] of [[0,84,24],[84,15,20],[99,10,15],[109,7,9]]){
+    box(solid,tx,base+h/2,tz,w,h,w,0x303b50);
+    for(let y=base+2;y<base+h-1;y+=3.2)for(let j=-Math.floor(w/4);j<=Math.floor(w/4);j++){
+      for(const side of [-1,1]){
+        box(bright,tx+j*1.8,y,tz+side*(w/2+.03),.75,1.25,.08,0xe6bd79,false);
+        box(bright,tx+side*(w/2+.03),y,tz+j*1.8,.08,1.25,.75,0xe6bd79,false);
+      }
     }
   }
-  for(const [y,w] of [[42,13.6],[85,7.9]]) {
-    box(solid,tx,y,tz,w,2.8,w,0x644b4c);box(bright,tx,y+1.3,tz,w+.2,.34,w+.2,0xf3b38b,false);
-    box(bright,tx,y+2.75,tz,w+.5,.3,w+.5,0xd66744,false);
-  }
-  for(let i=0;i<7;i++) box(bright,tx,104+i*3.0,tz,.82-i*.085,3.04,.82-i*.085,i%2?0xd1c5b1:0xfa6d50,false);
-  face(glows,tx,tz,0,1,7,121,7,undefined,0xff533d);
+  for(const side of [-1,1])for(const other of [-1,1])beam(bright,tx+side*4.5,116,tz+other*4.5,tx,130,tz,.3,0xffcc69);
+  box(bright,tx,135,tz,.35,10,.35,0xffdb86,false);
   // Set lit offices immediately beyond each work zone so the long avenues
   // terminate in occupied windows even in heavy rain. One shared draw.
   const skyline=skylineAtlas();

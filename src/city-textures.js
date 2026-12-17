@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { addFacadeDetail, localPhoto } from './facade-detail.js';
 import { fascia,girder,lightbox,serviceBay,signalLenses,weatherGlass } from './city-glass.js';
 
-const shopSheet=localPhoto(new URL('../media/storefronts.jpg',import.meta.url));
+const shopSheet=null; // Atlanta procedural storefronts only; no inherited signage.
 
 export function seededRandom(seed) {
   return () => {
@@ -122,20 +122,20 @@ export function facadeMaps() {
 }
 
 export const stores=[
-  ['光映会館','KŌEI CINEMA','#ef453d','#fff2de'],['新宿電機','SHINJUKU ELECTRIC','#163e52','#97eeee'],
-  ['夜桜','YOZAKURA','#c33b57','#fff1e8'],['北野書店','KITANO BOOKS','#efe3bf','#263646'],
-  ['大洋薬局','TAIYŌ PHARMACY','#227a7b','#efffdc'],['中華飯店','CHŪKA DINING','#ca3d26','#ffdb99'],
-  ['銀河レコード','GINGA RECORDS','#252945','#d8a7ff'],['ラーメン','RAMEN  •  24H','#e6b347','#29242c'],
-  ['蒼井写真','AOI PHOTO','#163650','#a5cce7'],['山城珈琲','YAMASHIRO COFFEE','#9e3a2c','#ffe2aa'],
-  ['東都銀行','TŌTO BANK','#d2e3dd','#22434f'],['美術館','METROPOLITAN ART','#253b4b','#d8e7e4'],
-  ['ホテル白鳥','HOTEL SHIRATORI','#282737','#ffafa4'],['居酒屋','SAKABA','#edede1','#9f2929'],
-  ['星野楽器','HOSHINO MUSIC','#4a467a','#dee0f7'],['交通会館','KŌTSŪ CENTRE','#d4d7cd','#2c495d'],
-  ['青空市場','AOZORA MARKET','#2e697a','#d4fbf7'],['深夜食堂','MIDNIGHT DINER','#bd362b','#ffe494'],
-  ['時計修理','TOKEI SERVICE','#337080','#d1f2e9'],['花屋','HANA FLORIST','#e2c3bd','#51464d'],
-  ['ビデオ','VIDEO CLUB','#313b63','#fcbf8a'],['珈琲','KISSA','#994738','#ffe7bf'],
-  ['地下鉄','METRO','#327783','#eff8f3'],['音楽堂','ONGAKUDŌ','#51465f','#f4d9bd']
+  ["FOX THEATRE","MIDTOWN ATL",'#ef453d','#fff2de'],["T-MOBILE","MIDTOWN ATL",'#163e52','#97eeee'],
+  ["THE VORTEX","MIDTOWN ATL",'#c33b57','#fff1e8'],["BIG PEACH RIDE + RUN","MIDTOWN ATL",'#efe3bf','#263646'],
+  ["CVS PHARMACY","MIDTOWN ATL",'#227a7b','#efffdc'],["ANH’S KITCHEN","MIDTOWN ATL",'#ca3d26','#ffdb99'],
+  ["SWEET HUT","MIDTOWN ATL",'#252945','#d8a7ff'],["SILVERLAKE RAMEN","MIDTOWN ATL",'#e6b347','#29242c'],
+  ["FEDEX OFFICE","MIDTOWN ATL",'#163650','#a5cce7'],["CAFÉ INTERMEZZO","MIDTOWN ATL",'#9e3a2c','#ffe2aa'],
+  ["GEORGIA’S OWN","MIDTOWN ATL",'#d2e3dd','#22434f'],["HIGH MUSEUM OF ART","MIDTOWN ATL",'#253b4b','#d8e7e4'],
+  ["GEORGIAN TERRACE","MIDTOWN ATL",'#282737','#ffafa4'],["STK ATLANTA","MIDTOWN ATL",'#edede1','#9f2929'],
+  ["SUGAR FACTORY","MIDTOWN ATL",'#4a467a','#dee0f7'],["COLONY SQUARE","MIDTOWN ATL",'#d4d7cd','#2c495d'],
+  ["DGX","MIDTOWN ATL",'#2e697a','#d4fbf7'],["FIVE GUYS","MIDTOWN ATL",'#bd362b','#ffe494'],
+  ["THE UPS STORE","MIDTOWN ATL",'#337080','#d1f2e9'],["SAVI PROVISIONS","MIDTOWN ATL",'#e2c3bd','#51464d'],
+  ["IPIC ATLANTA","MIDTOWN ATL",'#313b63','#fcbf8a'],["STARBUCKS","MIDTOWN ATL",'#994738','#ffe7bf'],
+  ["MARTA","MIDTOWN ATL",'#327783','#eff8f3'],["CHICK-FIL-A","MIDTOWN ATL",'#51465f','#f4d9bd']
 ];
-const jp='"Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans CJK JP",sans-serif';
+const jp='"Arial","Arial","Arial",sans-serif';
 
 function atlas(w,h,cols,rows,paint) {
   const ctx=canvas(w*cols,h*rows);
@@ -190,7 +190,7 @@ export function signs() {
         const x=19+k*59;
         fill(c,'#d2b993',x,73,23,44);
         c.textAlign='center';c.font='bold 9px '+jp;c.fillStyle='#574638';
-        c.fillText(['麺','魚','飯','茶','酒','定','米','肉'][k],x+11,88);
+        c.fillText(['N','F','R','T','BAR','S','R','B'][k],x+11,88);
         for(let j=0;j<2;j++)fill(c,'#8e735b',x+5,96+j*4,13,1);
       }
       for(let k=0;k<4;k++){
@@ -297,20 +297,20 @@ export function signs() {
     }
     c.restore();
     c.fillStyle=i===3?'#403e43':'#f2e9cc';c.textAlign='left';
-    c.font='bold 16px sans-serif';c.fillText(['NAMI   SOUND LAB','MOTOKO    MOTORS','TOKYO ART WEEK','SORA    OPTICAL'][i],23,34);
-    c.font='900 62px '+jp;c.fillText(['深夜放送','走る、今','東京現代','未来光学'][i],19,107);
-    c.font='bold 18px sans-serif';c.fillText(['MIDNIGHT FREQUENCIES','AKARI  /  SERIES 03','OPEN GALLERY  12.14','SORA  /  NEW OPTICS'][i],25,143);
+    c.font='bold 16px sans-serif';c.fillText(['ATL SOUND LAB','PEACHTREE MOTORS','ATL ART WEEK','MIDTOWN OPTICAL'][i],23,34);
+    c.font='900 62px '+jp;c.fillText(['ATL NIGHTS','DRIVE ATL','ATL ART','CITY LIGHTS'][i],19,107,w-38);
+    c.font='bold 18px sans-serif';c.fillText(['MIDNIGHT FREQUENCIES','AKARI  /  SERIES 03','OPEN GALLERY  12.14','ATL / CITY LIGHTS'][i],25,143);
     fill(c,i===3?'#403e43':'#f4e6bf',24,157,122,2);
-    c.font='bold 11px sans-serif';c.fillText('新宿  •  TOKYO     JAPAN',24,358);
+    c.font='bold 11px sans-serif';c.fillText('ATLANTA • GEORGIA',24,358);
   });
   const road=atlas(512,192,2,3,(c,i,w,h)=>{
     if(i===4)return signalLenses(c,w,h,seededRandom(55));
     if(i===5)return girder(c,w,h,seededRandom(84));
-    fill(c,gradient(c,['#16334d','#396787','#203950'],0,0,w,0),0,0,w,h); c.strokeStyle='#c9e4e5';c.lineWidth=4;c.strokeRect(4,5,w-8,h-10);
+    fill(c,gradient(c,['#123d31','#28734e','#123d31'],0,0,w,0),0,0,w,h); c.strokeStyle='#c9e4e5';c.lineWidth=4;c.strokeRect(4,5,w-8,h-10);
     c.fillStyle='#eaf4e9';c.textAlign='left';c.font='600 38px '+jp;
-    c.fillText(i%2?'銀座   港区':'新宿   渋谷',35,71);
-    c.font='22px sans-serif';c.fillText(i%2?'Ginza     Minato':'Shinjuku    Shibuya',35,111);
-    c.font='bold 22px sans-serif';c.fillText('C1   '+ (i+1)+'00 m',35,161);
+    c.fillText(i%2?'MIDTOWN':'DOWNTOWN',35,71);
+    c.font='22px sans-serif';c.fillText(i%2?'North Ave / 10th St':'Peachtree / Five Points',35,111);
+    c.font='bold 22px sans-serif';c.fillText('GA   '+ (i+1)*300+' FT',35,161);
     c.lineWidth=13;c.lineCap='square';c.strokeStyle='#e1efe9';
     c.beginPath();c.moveTo(432,136);c.lineTo(432,50);c.moveTo(396,86);c.lineTo(432,49);c.lineTo(467,86);c.stroke();
     weatherGlass(c,w,h,seededRandom(2819+i),192);

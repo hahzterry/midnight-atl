@@ -2,14 +2,14 @@ import * as THREE from 'three';
 import { seededRandom } from './city-textures.js';
 import { weatherGlass } from './city-glass.js';
 
-const japanese='"Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans CJK JP",sans-serif';
+const japanese='"Arial","Arial","Arial",sans-serif';
 const signs=[
-  ['ホテル新宿館','SHINJUKU','#d7092e'], ['ホテル歌舞伎町','KABUKICHŌ','#bb0d29'],
-  ['中央珈琲館','KISSA','#ddebde'], ['新宿劇場','THEATRE','#a81424'],
-  ['星空広場','STAR PLAZA','#e3ebeb'], ['銀河映画','CINEMA','#523454'],
-  ['深夜音楽','ALL NIGHT','#962139'], ['月光座','GEKKŌ','#dfdac8'],
-  ['東都百貨店','TŌTO','#284761'],['中央銀行','CHŪŌ','#c5dfe0'],
-  ['新宿駅前','STATION','#ecebd8'],['電器市場','MARKET','#225260']
+  ['GEORGIAN','ATLANTA','#d7092e'], ['TERRACE','MIDTOWN','#bb0d29'],
+  ['CAFE','COFFEE','#ddebde'], ['FOX','THEATRE','#a81424'],
+  ['COLONY','STAR PLAZA','#e3ebeb'], ['IPIC','CINEMA','#523454'],
+  ['LIVE MUSIC','ALL NIGHT','#962139'], ['VORTEX','VORTEX','#dfdac8'],
+  ['MARKET','MARKET','#284761'],['CREDIT UNION','PEACHTREE','#c5dfe0'],
+  ['MARTA','STATION','#ecebd8'],['RETAIL','MARKET','#225260']
 ];
 
 function makeAtlas(width,height,columns,rows,draw) {
@@ -55,15 +55,7 @@ export function bladeAtlas() {
     g.addColorStop(.59,'#fff9e91a');g.addColorStop(.86,'#12061100');g.addColorStop(1,'#0d05238b');
     c.fillStyle=g;c.fillRect(4,4,w-8,h-8);
     c.textAlign='center';c.textBaseline='middle';
-    if(hotel){
-      // Large katakana, then a more closely set Minchō name on red acrylic.
-      c.font='600 96px '+japanese;c.fillStyle=ink;
-      for(let j=0;j<3;j++)c.fillText(name[j],64,75+j*106,101);
-      const size=i===0?85:69;
-      c.font='600 '+size+'px "Hiragino Mincho ProN","Yu Mincho",serif';
-      const letters=name.slice(3),start=482-size*(letters.length-1)/2;
-      for(let j=0;j<letters.length;j++)c.fillText(letters[j],64,start+size*j,97);
-    }else{
+    if(false){ }else{
       c.fillStyle=ink;
       c.font='bold 14px sans-serif';c.fillText(en,64,51,105);
       c.fillRect(18,74,92,1.5);
@@ -80,17 +72,17 @@ export function bladeAtlas() {
 export function marqueeAtlas() {
   return makeAtlas(768,144,2,2,(c,i,w,h)=>{
     const [name,en,tint]=[
-      ['新宿中央通り','SHINJUKU     •     CHŪŌ AVENUE','#f04435'],
-      ['西口音楽街','WEST END     •     MUSIC ROW','#cd70ef'],
-      ['東都電気街','EAST SIDE     •     ELECTRIC TOWN','#49d4d9'],
-      ['新宿中央駅','SHINJUKU CENTRAL STATION','#73dab1']
+      ['PEACHTREE ST','ATLANTA     •     PEACHTREE ST NE','#f04435'],
+      ['WEST MIDTOWN','WEST END     •     MUSIC ROW','#cd70ef'],
+      ['OLD FOURTH WARD','EAST SIDE     •     ELECTRIC TOWN','#49d4d9'],
+      ['FIVE POINTS','ATLANTA CENTRAL STATION','#73dab1']
     ][i];
     c.fillStyle='#15191b';c.fillRect(0,0,w,h);
     c.strokeStyle=tint;c.lineWidth=3;c.strokeRect(3,4,w-6,h-8);
     for(let x=15;x<w;x+=12){
       c.fillStyle=tint;c.fillRect(x,12,5,3);c.fillRect(x,h-16,5,3);
     }
-    neon(c,[...name].join(' '),w/2,57,64,tint,580);
+    neon(c,name,w/2,57,64,tint,580);
     c.font='bold 15px sans-serif';c.fillStyle='#efe6d3';c.fillText(en,w/2,110);
     for(const side of [72,696]) {
       c.strokeStyle=tint;c.lineWidth=3;
@@ -172,16 +164,16 @@ export function roadAtlas() {
         c.rotate(Math.PI/18);c.fillStyle='#62676a';c.fillRect(-2,-78,4,32);
         c.fillRect(-3,-105,6,5);
       }
-      c.font='bold 26px '+japanese;c.textAlign='center';c.fillText('東京',0,9);
+      c.font='bold 26px '+japanese;c.textAlign='center';c.fillText('ATL',0,9);
     }else if(i===1){
       c.fillStyle='#a0804a';c.font='900 132px sans-serif';c.textAlign='center';
-      c.fillText('40',128,171);
+      c.fillText('25',128,171);
     }else if(i===2){
       c.fillStyle='#a7a59d';c.beginPath();c.moveTo(128,10);c.lineTo(213,94);c.lineTo(151,77);
       c.lineTo(151,244);c.lineTo(105,244);c.lineTo(105,77);c.lineTo(43,94);c.closePath();c.fill();
     }else{
       c.fillStyle='#e1ab66';c.font='900 71px '+japanese;c.textAlign='center';
-      c.fillText('バス',128,85);c.fillText('専用',128,198);
+      c.fillText('BUS',128,85);c.fillText('ONLY',128,198);
     }
     c.globalCompositeOperation='destination-out';
     const r=seededRandom(586);
@@ -202,7 +194,7 @@ function paperLantern(c) {
   c.globalCompositeOperation='source-atop';
   for(let y=8;y<192;y+=7){c.fillStyle='rgba(74,15,9,.32)';c.fillRect(0,y,128,1.75);}
   c.fillStyle='#40241b';c.textAlign='center';c.font='900 56px '+japanese;
-  c.fillText('酒',64,116);
+  c.fillText('BAR',64,116);
   c.globalCompositeOperation='source-over';
   for(const y of [3,175]){c.fillStyle='#201c20';c.fillRect(35,y,58,14);}
 }

@@ -30,7 +30,7 @@ try {
   await page.getByRole('button',{name:'Back to drive'}).click();
   await page.getByRole('button',{name:'Start engine'}).click();
   await page.locator('#diagnostic').waitFor({state:'visible'});
-  assert.equal(await page.locator('#hud-area').textContent(),'Kabukichō');
+  assert.equal(await page.locator('#hud-area').textContent(),'Midtown Nightlife');
   await page.keyboard.down('w');
   await page.waitForFunction(()=>Number(document.getElementById('speed').textContent)>=35);
   await page.keyboard.up('w');
@@ -84,12 +84,12 @@ try {
   await page.locator('#garage-done').click();
   await page.locator('[data-mode=race]').click();
   await page.locator('#choose-route').click();
-  await page.getByRole('button',{name:/Neon Switchback/}).click();
-  assert.equal(await page.locator('#route-name').textContent(),'Neon Switchback');
+  await page.getByRole('button',{name:/Midtown After Dark/}).click();
+  assert.equal(await page.locator('#route-name').textContent(),'Midtown After Dark');
   await page.locator('#launch').click();
   await page.locator('#hud').waitFor({state:'visible'});
   assert.equal(await page.locator('#hud-car').textContent(),'HIKARI RS');
-  assert.equal(await page.locator('#hud-area').textContent(),'Neon Switchback');
+  assert.equal(await page.locator('#hud-area').textContent(),'Midtown After Dark');
   assert.equal(await page.locator('#turn-advice').textContent(),'LEFT TURN');
   assert.match(await page.locator('#race-next').textContent(),/GATE 1 \/ 15/);
   await page.keyboard.down('q');
@@ -100,16 +100,16 @@ try {
   await page.keyboard.up('w');
   await page.keyboard.press('Escape');
   await page.locator('#choose-in-game').click();
-  await page.getByRole('button',{name:/Shinjuku Circuit/}).click();
-  await page.locator('#hud-area').filter({hasText:'Shinjuku Circuit'}).waitFor();
+  await page.getByRole('button',{name:/Peachtree Circuit/}).click();
+  await page.locator('#hud-area').filter({hasText:'Peachtree Circuit'}).waitFor();
   assert.equal(await page.locator('#turn-advice').textContent(),'RIGHT TURN');
   await page.locator('#pause').click();
   await page.locator('#toggle-mode').click();
   await page.locator('#direction').waitFor({state:'hidden'});
   assert.equal(await page.locator('#hud-mode').textContent(),'FREE ROAM');
   for(const [place,district] of [
-    ['West Wheel','West Park'],['Eastern Canal','Eastern Canal'],
-    ['Radio Tower','Tower District'],['Kabukichō','Kabukichō'],['Shinjuku Station','Shinjuku']
+    ['SkyView Atlanta','Centennial Park'],['BeltLine East','BeltLine East'],
+    ['Bank of America Plaza','SoNo District'],['Midtown Nightlife','Midtown Nightlife'],['Five Points MARTA','Downtown Atlanta']
   ]) {
     await page.locator('#atlas-open').click();
     await page.getByRole('button',{name:new RegExp(place)}).click();
@@ -118,8 +118,8 @@ try {
   }
   await page.locator('#pause').click();
   await page.locator('#choose-in-game').click();
-  await page.getByRole('button',{name:/Bayside Grand Tour/}).click();
-  await page.locator('#hud-area').filter({hasText:'Bayside Grand Tour'}).waitFor();
+  await page.getByRole('button',{name:/Atlanta Downtown Loop/}).click();
+  await page.locator('#hud-area').filter({hasText:'Atlanta Downtown Loop'}).waitFor();
   assert.match(await page.locator('#race-next').textContent(),/GATE 1 \/ 37/);
   await page.keyboard.press('g');
   assert.equal(await page.locator('#places button').count(),0);

@@ -1,7 +1,7 @@
 // A slide scores only while moving sideways. Clean recovery banks the points.
 // Collisions break the chain, and a manual reset clears it.
 export function createDriftScore() {
-  const key='midnight-shift/drift-best';
+  const key='midnight-atl/drift-best';
   let best=0, points=0, gap=0, banked=false;
   try { best = Number(globalThis.localStorage?.getItem(key))||0; } catch {}
   const current={points:0,title:'DRIFT'};

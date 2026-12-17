@@ -1,6 +1,6 @@
 // Sign tubes, glazing and shutter details painted once into the shared atlases.
-const gothic='"Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans CJK JP",sans-serif';
-const mincho='"Hiragino Mincho ProN","Yu Mincho","Noto Serif CJK JP",serif';
+const gothic='"Arial","Arial","Arial",sans-serif';
+const mincho='"Georgia","Georgia","Georgia",serif';
 
 function bar(c,color,x,y,w,h){
   c.fillStyle=color;
@@ -82,7 +82,7 @@ export function lightbox(c,w,h,i,store,random){
   const [name,en,bg,fg]=store;
   bar(c,'#171c21',0,0,w,h);
   if(i%5===1){
-    const names=['銀河','山城','夜桜','喫茶','夜光','花月'];
+    const names=['MUSIC','CAFE','LOUNGE','COFFEE','NIGHT','FLORAL'];
     for(let k=0;k<6;k++){
       const light=(k+i)%3!==1;
       tenant(c,5,6+k*(h-12)/6,w-10,(h-12)/6,names[(k+i)%6],k===5?'1F   OPEN':(6-k)+'F',
@@ -99,7 +99,7 @@ export function lightbox(c,w,h,i,store,random){
     c.font='bold 13px sans-serif';c.fillText(en,w*.5,38,w-19);
     bar(c,fg,17,431,w-34,1);
     c.font='600 26px sans-serif';c.fillText((1+i%7)+'F',w/2,458);
-    c.font='bold 11px sans-serif';c.fillText('新 宿  •  東 京',w*.5,486);
+    c.font='bold 11px sans-serif';c.fillText('ATLANTA • GA',w*.5,486);
   }
   weatherGlass(c,w,h,random);
 }
@@ -126,11 +126,11 @@ export function fascia(c,w,h,i,store,random){
   c.textAlign='left';c.textBaseline='middle';
   c.font='600 36px '+(i%3===1?gothic:mincho);
   c.fillStyle=light?'#14212a':i%3===0?'#d5d6c2':'#fae7bd';
-  c.fillText([...name].join(' '),light?22:81,h*.52,w*.50);
+  c.fillText(name,light?22:81,h*.52,w*.50);
   c.font='600 14px sans-serif';c.textAlign='right';
   c.fillText(en,w-23,h*.44,w*.31);
   c.font='10px '+gothic;
-  c.fillText(i%3===0?'新宿本店':'新宿中央通り',w-23,h*.7,w*.27);
+  c.fillText(i%3===0?'MIDTOWN':'PEACHTREE ST',w-23,h*.7,w*.27);
   weatherGlass(c,w,h,random,48);
 }
 
@@ -153,7 +153,7 @@ export function serviceBay(c,w,h,i,random){
     if(i===1){
       bar(c,'#c8bba7',w*.49,91,82,56);
       c.fillStyle='#863934';c.font='bold 14px '+gothic;
-      c.fillText('本日休業',w*.5,109);bar(c,'#6e6560',w*.5,117,62,1.5);
+      c.fillText('CLOSED',w*.5,109);bar(c,'#6e6560',w*.5,117,62,1.5);
       bar(c,'#6e6560',w*.5,122,44,1.5);
     }
   }else{
@@ -169,7 +169,7 @@ export function serviceBay(c,w,h,i,random){
     const a=w*.58;
     if(lit){
       for(let k=0;k<4;k++){
-        tenant(c,a,53+k*35,w*.25,35,['音楽室','南風','喫茶','夜光'][k],(4-k)+'F',
+        tenant(c,a,53+k*35,w*.25,35,['MUSIC','SOUTH','COFFEE','NIGHT'][k],(4-k)+'F',
           k===1?'#fff1ec':'#19242e',k===1?'#9d2130':'#9fb8b4');
       }
     }else if(i===7){

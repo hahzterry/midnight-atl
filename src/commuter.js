@@ -45,7 +45,7 @@ export function commuterGlazing() {
     ctx.restore();
   }
   fill(0,150,390,51,'#101913');
-  ctx.fillStyle='#e3aa58';ctx.font='bold 32px sans-serif';ctx.textBaseline='middle';ctx.fillText('中央線  各駅停車',8,175);
+  ctx.fillStyle='#e3aa58';ctx.font='bold 32px sans-serif';ctx.textBaseline='middle';ctx.fillText('MARTA • GOLD LINE',8,175);
   for(let y=153;y<199;y+=4)fill(0,y,390,1,'rgba(0,0,0,.27)');
   for(let x=1;x<388;x+=4)fill(x,150,1,51,'rgba(0,0,0,.18)');
   const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;

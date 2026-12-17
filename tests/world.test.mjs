@@ -35,8 +35,8 @@ const city = createCity(scene)
 const game = createDrive(city)
 const {createCar} = await import('../src/car.js')
 
-test('Kabukichō has a clear starting position and a free-roam approach to the bridge',()=>{
-  const place=destinations.find(d=>d.name==='Kabukichō')
+test('Midtown Nightlife has a clear starting position and a free-roam approach to the bridge',()=>{
+  const place=destinations.find(d=>d.name==='Midtown Nightlife')
   assert.equal(destinations.length,5)
   assert.equal(district(place),place.name)
   const drive=createDrive(city)

@@ -1,20 +1,20 @@
-// Every circuit starts northbound at the same grid on Chūō Avenue.
+// Every circuit starts northbound at the same grid on Peachtree Street.
 // Gates mark intersections. The last gate is always a finish-line crossing.
 export const FINISH = {x: 3, z: 22}
 export const FINISH_HALF_WIDTH = 9
 
 const courses = [
   {
-    id: 'shinjuku', name: 'Shinjuku Circuit', laps: 2,
-    bestKey: 'midnight-shift/shinjuku-circuit/v1',
+    id: 'shinjuku', name: 'Peachtree Circuit', laps: 2,
+    bestKey: 'midnight-atl/shinjuku-circuit/v1',
     gates: [
       [3, -24], [3, -96], [3, -165], [72, -165], [141, -165],
       [141, -96], [141, -24], [141, 45], [72, 45], [3, 45],
     ],
   },
   {
-    id: 'neon', name: 'Neon Switchback', laps: 1,
-    bestKey: 'midnight-shift/neon-switchback/v1',
+    id: 'neon', name: 'Midtown After Dark', laps: 1,
+    bestKey: 'midnight-atl/neon-switchback/v1',
     gates: [
       [3, -24], [3, -96], [-72, -96], [-72, -168], [-144, -168],
       [-144, -96], [-144, -24], [-72, -24], [-72, 48], [-144, 48],
@@ -22,8 +22,8 @@ const courses = [
     ],
   },
   {
-    id: 'bayside', name: 'Bayside Grand Tour', laps: 1,
-    bestKey: 'midnight-shift/bayside-grand-tour/v1',
+    id: 'bayside', name: 'Atlanta Downtown Loop', laps: 1,
+    bestKey: 'midnight-atl/bayside-grand-tour/v1',
     gates: [
       [3,-24],[3,-96],[3,-168],[3,-240],[3,-312],
       [72,-312],[144,-312],[216,-312],[285,-312],

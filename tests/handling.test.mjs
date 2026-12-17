@@ -122,9 +122,9 @@ test('opponents brake for bends, stay within road grip and pull off after finish
 })
 
 
-test('Neon Switchback alternates turns, completes in heavy rain, and preserves separate bests', () => {
+test('Midtown After Dark alternates turns, completes in heavy rain, and preserves separate bests', () => {
   const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
-  const historic = 'midnight-shift/shinjuku-circuit/v1'
+  const historic = 'midnight-atl/shinjuku-circuit/v1'
   const records = new Map([[historic, '87.25']])
   Object.defineProperty(globalThis, 'localStorage', {
     configurable: true, value: {getItem: key => records.get(key), setItem: (key, time) => records.set(key, time)},
@@ -133,7 +133,7 @@ test('Neon Switchback alternates turns, completes in heavy rain, and preserves s
     const game = createDrive()
     game.setTuning('fastback')
     game.startRace('neon')
-    assert.equal(game.race.name, 'Neon Switchback')
+    assert.equal(game.race.name, 'Midtown After Dark')
     assert.equal(game.race.best, null)
     assert.equal(game.race.length, circuits.find(c => c.id === 'neon').length)
     const passed = new Set()

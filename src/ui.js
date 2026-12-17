@@ -24,8 +24,8 @@ document.querySelectorAll('[data-icon]').forEach(i=>i.innerHTML=icon(i.dataset.i
 
 const defaults={trim:'track',color:'#69717a',quality:'auto',weather:'auto',volume:.64,muted:false,circuit:'shinjuku'};
 let options={...defaults};
-try{options={...defaults,...JSON.parse(localStorage.getItem('midnight-shift/settings')||'{}')};}catch{}
-function save(){try{localStorage.setItem('midnight-shift/settings',JSON.stringify(options));}catch{}}
+try{options={...defaults,...JSON.parse(localStorage.getItem('midnight-atl/settings')||'{}')};}catch{}
+function save(){try{localStorage.setItem('midnight-atl/settings',JSON.stringify(options));}catch{}}
 const cars={
   street:['Akari GT','Progressive throttle and softer road suspension.'],
   track:['Akari GT-R','Higher boost and firmer suspension for the circuit.'],
@@ -72,7 +72,7 @@ function choose(selector, selected) {
   });
 }
 const selectedCircuit=()=>circuits.find(c=>c.id===options.circuit)||circuits[0];
-const routeLength=c=>Math.round(c.length)+' m  ×  '+c.laps+(c.laps===1?' LAP':' LAPS');
+const routeLength=c=>(c.length/1609.344).toFixed(2)+' mi  ×  '+c.laps+(c.laps===1?' LAP':' LAPS');
 function refreshMenu(){
   $('sound').innerHTML=icon(options.muted?'mute':'volume');
   $('sound').title=$('sound').ariaLabel=options.muted?'Unmute audio':'Mute audio';

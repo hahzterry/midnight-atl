@@ -29,7 +29,7 @@ try {
   await page.goto(url+'?diagnostics=1')
   await page.locator('[data-mode=race]').click()
   await page.locator('#choose-route').click()
-  await page.getByRole('button',{name:/Bayside Grand Tour/}).click()
+  await page.getByRole('button',{name:/Atlanta Downtown Loop/}).click()
   await page.locator('#launch').click()
   await page.waitForFunction(()=>window.stats?.race.time>1.35)
   const full=process.argv.includes('--full')
